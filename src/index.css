@@ -1,0 +1,107 @@
+@import "@fontsource/barlow/400.css";
+@import "@fontsource/barlow/500.css";
+@import "@fontsource/barlow/600.css";
+@import "@fontsource/barlow/700.css";
+@import "@fontsource/saira-semi-condensed/600.css";
+@import "@fontsource/saira-semi-condensed/700.css";
+@import "@fontsource/saira-semi-condensed/800.css";
+@import "tailwindcss";
+
+/* Short screens (laptops with browser zoom, projectors at low resolution). */
+@custom-variant short (@media (max-height: 820px));
+
+/* Atmiya Premier League brand: navy lettering on white, with the logo's cyan → blue → pink → orange streak. */
+@theme {
+  --color-paper: #F4F6FC;
+  --color-line: #DFE5F3;
+  --color-navy: #263A80;
+  --color-navy2: #18265A;
+  --color-navy3: #0F1A40;
+  --color-muted: #5F6B8C;
+  --color-cyan: #4CC3DE;
+  --color-blue: #3A86D4;
+  --color-pink: #E9488A;
+  --color-orange: #F5821F;
+  --color-win: #15803D;
+  --color-lose: #DC2626;
+
+  --font-sans: "Barlow", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Saira Semi Condensed", "Arial Narrow", "Segoe UI", sans-serif;
+
+  --animate-reveal: reveal 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+  --animate-pop: pop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.35) both;
+  --animate-stamp: stamp 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  --animate-rise: rise 0.45s ease-out both;
+  --animate-flash: flash 1.6s ease-out;
+  --animate-spin-slow: spin 7s linear infinite;
+  --animate-rays: spin 20s linear infinite;
+  --animate-float: float 3.2s ease-in-out infinite;
+  --animate-banner: banner 1.8s ease-in-out both;
+  --animate-roll: roll 1.8s ease-in-out both;
+}
+
+@keyframes reveal { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { opacity: 0; transform: scale(0.5) rotate(-8deg); } 100% { opacity: 1; transform: none; } }
+@keyframes stamp {
+  0% { opacity: 0; transform: scale(2.6) rotate(-7deg); }
+  70% { opacity: 1; transform: scale(0.94) rotate(-7deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-7deg); }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes flash {
+  0% { box-shadow: 0 0 0 0 var(--flash); }
+  25% { box-shadow: 0 0 0 5px var(--flash), 0 0 36px 6px var(--flash); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@keyframes float { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-12px) rotate(18deg); } }
+@keyframes banner {
+  0% { opacity: 0; transform: scaleY(0); } 15% { opacity: 1; transform: scaleY(1); }
+  80% { opacity: 1; transform: scaleY(1); } 100% { opacity: 0; transform: scaleY(0); }
+}
+@keyframes roll { from { transform: translateX(-55vw) rotate(0deg); } to { transform: translateX(55vw) rotate(1080deg); } }
+
+*, *::before, *::after { min-width: 0; }
+html, body, #root { min-height: 100%; }
+html { -webkit-text-size-adjust: 100%; color-scheme: light; }
+body {
+  margin: 0;
+  overflow-x: clip;
+  color: var(--color-navy2);
+  background-color: var(--color-paper);
+  /* The logo's streaks, faint, in the corners. */
+  background-image:
+    linear-gradient(115deg, transparent 0 62%, rgba(76, 195, 222, 0.10) 62% 66%, transparent 66% 70%, rgba(233, 72, 138, 0.08) 70% 72%, transparent 72%),
+    linear-gradient(295deg, transparent 0 80%, rgba(245, 130, 31, 0.10) 80% 83%, transparent 83% 86%, rgba(58, 134, 212, 0.08) 86% 88%, transparent 88%),
+    radial-gradient(ellipse 70% 50% at 50% -10%, #FFFFFF, transparent 70%);
+  background-attachment: fixed;
+  font-family: var(--font-sans);
+}
+button:disabled { cursor: not-allowed; }
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 3px solid var(--color-blue); outline-offset: 2px; }
+
+/* White card. */
+.card {
+  background: #fff;
+  color: var(--color-navy2);
+  border: 1px solid var(--color-line);
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 2px rgba(24, 38, 90, 0.06), 0 10px 30px rgba(24, 38, 90, 0.08);
+}
+/* Deep navy scoreboard panel. */
+.board {
+  background: linear-gradient(160deg, var(--color-navy) 0%, var(--color-navy2) 60%, var(--color-navy3) 100%);
+  color: #fff;
+  border-radius: 1.25rem;
+  box-shadow: 0 14px 34px rgba(15, 26, 64, 0.28);
+}
+/* The logo's colour streak. */
+.streak { background: linear-gradient(90deg, var(--color-cyan), var(--color-blue) 35%, var(--color-pink) 70%, var(--color-orange)); }
+.streak-text {
+  background: linear-gradient(90deg, var(--color-cyan), var(--color-blue) 35%, var(--color-pink) 70%, var(--color-orange));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

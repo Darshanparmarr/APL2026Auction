@@ -1,0 +1,222 @@
+import * as XLSX from 'xlsx';
+import { RULES, ROUND_ORDER, teamStats } from './auction.js';
+
+const clean = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+const key = (v) => clean(v).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Turn "captain", "R1", "Round-2", 3 ... into the standard round names. */
+export function normalizeRound(v) {
+  const k = key(v);
+  if (!k) return '';
+  if (k.includes('captain') || k === 'c' || k === 'cr' || k === 'round0' || k === '0') return 'Captain Round';
+  const m = k.match(/(\d+)/);
+  if (m) return `Round ${Number(m[1])}`;
+  return clean(v);
+}
+
+const isRoundLabel = (v) => /^(captain(\s*round)?|round\s*[-:]?\s*\d+|r\s*\d+)$/i.test(clean(v));
+const isMentorWord = (v) => /mentor|retain/i.test(clean(v));
+
+/** Work out which column holds what, from a header row. */
+function mapColumns(row) {
+  const cols = {};
+  row.forEach((cell, i) => {
+    const k = key(cell);
+    if (!k) return;
+    if (k.includes('follow')) cols.followUp ??= i;
+    else if (k.includes('mentor') || k.includes('retain')) cols.mentor ??= i;
+    else if (k.includes('team') || k.includes('franchise')) cols.team ??= i;
+    else if (k.includes('round')) cols.round ??= i;
+    else if (k.includes('categ') || k === 'role' || k === 'type' || k === 'grade' || k === 'skill') cols.category ??= i;
+    else if (k.includes('player') || k === 'name' || k === 'playername' || k === 'fullname') cols.name ??= i;
+  });
+  return cols;
+}
+
+function findHeader(rows) {
+  let best = { index: -1, cols: {}, score: 0 };
+  rows.slice(0, 15).forEach((row, index) => {
+    const cols = mapColumns(row);
+    const score = Object.keys(cols).length;
+    if (score > best.score) best = { index, cols, score };
+  });
+  return best;
+}
+
+/**
+ * Read the workbook and return { teams:[{name,mentor}], players:[{name,category,followUp,round}], warnings:[] }.
+ * Works with a players sheet plus (optionally) a separate teams/mentors sheet.
+ */
+export function parseWorkbook(arrayBuffer) {
+  const wb = XLSX.read(arrayBuffer, { type: 'array' });
+  const teams = new Map(); // name -> {name, mentor}
+  const players = [];
+  const looseMentors = []; // mentors without a team
+  const warnings = [];
+
+  const addTeam = (name, mentor) => {
+    name = clean(name);
+    if (!name) return;
+    const t = teams.get(name.toLowerCase()) || { name, mentor: '' };
+    if (mentor && !t.mentor) t.mentor = clean(mentor);
+    teams.set(name.toLowerCase(), t);
+  };
+
+  for (const sheetName of wb.SheetNames) {
+    const rows = XLSX.utils
+      .sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '', blankrows: false })
+      .map((r) => r.map(clean));
+    if (!rows.length) continue;
+    const { index, cols } = findHeader(rows);
+    if (index < 0) continue;
+    const body = rows.slice(index + 1);
+    const sheetRound = isRoundLabel(sheetName) ? normalizeRound(sheetName) : '';
+    const sheetIsTeams = /team|mentor|franchise/i.test(sheetName);
+
+    // A sheet listing teams (Team + Mentor, no player names, or explicitly a teams sheet).
+    if (cols.team !== undefined && (cols.name === undefined || (sheetIsTeams && cols.mentor !== undefined))) {
+      for (const r of body) addTeam(r[cols.team], cols.mentor !== undefined ? r[cols.mentor] : cols.name !== undefined ? r[cols.name] : '');
+      continue;
+    }
+    // A mentors-only sheet (Mentor column, no team column): remember names for pairing.
+    if (cols.name === undefined && cols.mentor !== undefined) {
+      for (const r of body) if (r[cols.mentor]) looseMentors.push(r[cols.mentor]);
+      continue;
+    }
+    if (cols.name === undefined) continue;
+
+    let sectionRound = '';
+    for (const r of body) {
+      const filled = r.filter(Boolean);
+      // Section header rows like "ROUND 1" inside the sheet.
+      if (filled.length === 1 && isRoundLabel(filled[0])) {
+        sectionRound = normalizeRound(filled[0]);
+        continue;
+      }
+      const name = r[cols.name];
+      if (!name || /^(total|sr|s\.?no)/i.test(name)) continue;
+      const category = cols.category !== undefined ? r[cols.category] : '';
+      const roundRaw = cols.round !== undefined ? r[cols.round] : '';
+      const team = cols.team !== undefined ? r[cols.team] : '';
+      const mentorCell = cols.mentor !== undefined ? r[cols.mentor] : '';
+
+      // Retained mentors: marked by category/round, or a mentor column with a yes/team value.
+      const mentorFlag = isMentorWord(category) || isMentorWord(roundRaw) || /^(yes|y|true|retained|mentor)$/i.test(mentorCell);
+      if (mentorFlag) {
+        if (team) addTeam(team, name);
+        else looseMentors.push(name);
+        continue;
+      }
+      // A players sheet that also carries a "Team" + "Mentor" pair on the same row.
+      if (team && mentorCell && cols.mentor !== undefined) addTeam(team, mentorCell);
+
+      players.push({
+        name,
+        category,
+        followUp: cols.followUp !== undefined ? r[cols.followUp] : '',
+        round: normalizeRound(roundRaw) || sectionRound || sheetRound,
+      });
+    }
+  }
+
+  // Pair mentors without a team to teams without a mentor, in order.
+  const teamList = [...teams.values()];
+  const needMentor = teamList.filter((t) => !t.mentor);
+  needMentor.forEach((t, i) => { if (looseMentors[i]) t.mentor = looseMentors[i]; });
+  // Mentors listed but no teams at all: create placeholders so the auctioneer can type names.
+  if (!teamList.length) looseMentors.forEach((m, i) => teamList.push({ name: '', mentor: m }));
+
+  // Remove duplicate player names (same player listed twice).
+  const seen = new Set();
+  const unique = [];
+  for (const p of players) {
+    const k = p.name.toLowerCase();
+    if (seen.has(k)) { warnings.push(`Duplicate player "${p.name}" ignored.`); continue; }
+    seen.add(k);
+    unique.push(p);
+  }
+
+  const noRound = unique.filter((p) => !p.round);
+  if (noRound.length) warnings.push(`${noRound.length} player(s) have no round — they will be auctioned in "Other Players" after Round 6.`);
+  noRound.forEach((p) => { p.round = 'Other Players'; });
+  const odd = [...new Set(unique.map((p) => p.round).filter((r) => r && r !== 'Other Players' && !ROUND_ORDER.includes(r)))];
+  if (odd.length) warnings.push(`Unknown round name(s): ${odd.join(', ')} — they will be auctioned after Round 6.`);
+  if (unique.length !== RULES.TOTAL_PLAYERS) warnings.push(`Found ${unique.length} auction players (expected ${RULES.TOTAL_PLAYERS}).`);
+  if (teamList.length !== RULES.TEAMS) warnings.push(`Found ${teamList.length} teams (expected ${RULES.TEAMS}). Please check team names below.`);
+
+  return { teams: teamList, players: unique, warnings };
+}
+
+/** Build and download the final results workbook. */
+export function exportResults(state, fileName = 'APL Auction 2026 - Final Results.xlsx') {
+  const wb = XLSX.utils.book_new();
+  const roundOf = (p) => p.round + (p.pool !== p.round ? ' (re-auction)' : '');
+
+  // 1. All squads in one sheet.
+  const squads = [];
+  for (const t of state.teams) {
+    const st = teamStats(state, t.id);
+    squads.push({ Team: t.name, Role: 'Mentor (retained)', Player: t.mentor, Category: 'Mentor', Round: '-', 'Sold Price': 0 });
+    st.bought.forEach((p) =>
+      squads.push({ Team: t.name, Role: 'Purchased', Player: p.name, Category: p.category, Round: roundOf(p), 'Sold Price': p.price }),
+    );
+    squads.push({});
+  }
+  XLSX.utils.book_append_sheet(wb, sheet(squads), 'Team Squads');
+
+  // 2. Purse summary.
+  const summary = state.teams.map((t) => {
+    const st = teamStats(state, t.id);
+    return {
+      Team: t.name,
+      Mentor: t.mentor,
+      'Players Purchased': st.bought.length,
+      'Squad Size (incl. mentor)': st.bought.length + 1,
+      'Total Spent': st.spent,
+      'Remaining Purse': st.purse,
+      Status: st.slots === 0 ? 'Complete' : `Incomplete (${st.slots} slot(s) empty)`,
+    };
+  });
+  XLSX.utils.book_append_sheet(wb, sheet(summary), 'Purse Summary');
+
+  // 3. Unsold / not auctioned.
+  const unsold = state.players
+    .filter((p) => p.status !== 'sold')
+    .map((p) => ({ Player: p.name, Category: p.category, Round: p.round, Status: p.status === 'unsold' ? 'Unsold' : 'Not auctioned' }));
+  XLSX.utils.book_append_sheet(wb, sheet(unsold.length ? unsold : [{ Player: 'No unsold players' }]), 'Unsold Players');
+
+  // 4. Complete player list.
+  const all = state.players.map((p) => ({
+    Player: p.name, Category: p.category, 'Follow-up': p.followUp, Round: roundOf(p),
+    Status: p.status.toUpperCase(), Team: p.soldTo ? state.teams.find((t) => t.id === p.soldTo)?.name : '',
+    'Sold Price': p.status === 'sold' ? p.price : '',
+  }));
+  XLSX.utils.book_append_sheet(wb, sheet(all), 'All Players');
+
+  // 5. One sheet per team.
+  const used = new Set(['Team Squads', 'Purse Summary', 'Unsold Players', 'All Players']);
+  state.teams.forEach((t, i) => {
+    const st = teamStats(state, t.id);
+    const rows = [
+      { '#': 'M', Player: t.mentor, Category: 'Mentor (retained)', Round: '-', 'Sold Price': 0 },
+      ...st.bought.map((p, j) => ({ '#': j + 1, Player: p.name, Category: p.category, Round: roundOf(p), 'Sold Price': p.price })),
+      {},
+      { Player: 'Total Spent', 'Sold Price': st.spent },
+      { Player: 'Remaining Purse', 'Sold Price': st.purse },
+    ];
+    let name = (t.name || `Team ${i + 1}`).replace(/[\\/?*[\]:]/g, '').slice(0, 31) || `Team ${i + 1}`;
+    while (used.has(name)) name = `${name.slice(0, 28)} ${i + 1}`;
+    used.add(name);
+    XLSX.utils.book_append_sheet(wb, sheet(rows), name);
+  });
+
+  XLSX.writeFile(wb, fileName);
+  return wb;
+}
+
+function sheet(rows) {
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const headers = Object.keys(rows.find((r) => Object.keys(r).length) || {});
+  ws['!cols'] = headers.map((h) => ({ wch: Math.max(h.length, ...rows.map((r) => String(r[h] ?? '').length)) + 2 }));
+  return ws;
+}
