@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Crown, Radio, WifiOff, Trophy, Gavel } from 'lucide-react';
+import { Crown, Radio, WifiOff, Trophy, Gavel, BookOpen } from 'lucide-react';
+import RuleBookDialog, { RuleList } from './RuleBook.jsx';
 import { RULES, currentPlayer, currentRound, pendingInRound, teamName, teamStats } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { useLiveFeed } from '../lib/live.js';
@@ -19,6 +20,7 @@ export default function ViewerScreen() {
   // Celebrate new sales and new rounds (not on the first load).
   const [sale, setSale] = useState(null);
   const [banner, setBanner] = useState(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const prev = useRef(null);
   useEffect(() => {
     if (!state || state.phase === 'import') { prev.current = null; return; }
@@ -81,6 +83,9 @@ export default function ViewerScreen() {
               <div className="font-display num text-xl font-bold text-navy">{sold}/{state.players.length}</div>
             </div>
           </div>
+          <button onClick={() => setRulesOpen(true)} className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-navy hover:bg-paper">
+            <BookOpen size={18} /> Rules
+          </button>
           <span className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold ${error ? 'bg-lose/10 text-lose' : 'bg-win/10 text-win'}`}>
             {error ? <WifiOff size={16} /> : <Radio size={16} className="animate-pulse" />} {error ? 'Reconnecting' : 'LIVE'}
           </span>
@@ -162,6 +167,7 @@ export default function ViewerScreen() {
 
       {sale && <SoldCelebration key={sale.key} sale={sale} onClose={() => setSale(null)} />}
       {banner && <RoundBanner text={banner} onDone={() => setBanner(null)} />}
+      {rulesOpen && <RuleBookDialog onClose={() => setRulesOpen(false)} />}
     </div>
   );
 }
@@ -246,6 +252,12 @@ function PreAuction({ error }) {
             </div>
           </section>
           <PlayersByRound players={data.players} rounds={roundsOf(data.players)} />
+          <section className="card p-5 sm:p-6">
+            <h2 className="font-display mb-4 flex items-center gap-2 text-2xl font-bold text-navy2">
+              <BookOpen size={26} className="text-orange" /> Auction rules
+            </h2>
+            <RuleList />
+          </section>
         </main>
       )}
     </div>
