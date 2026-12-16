@@ -72,7 +72,7 @@ export function usePublisher(creds, state, preview) {
 }
 
 /** Viewer side: polls the live feed. Returns { feed, error }. */
-export function useLiveFeed(intervalMs = 1500) {
+export function useLiveFeed(intervalMs = 1000) {
   const [feed, setFeed] = useState(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -81,7 +81,7 @@ export function useLiveFeed(intervalMs = 1500) {
     let lastAt = 0;
     const poll = async () => {
       try {
-        const r = await fetch('/api/state');
+        const r = await fetch('/api/state', { cache: 'no-store' });
         if (!r.ok) throw new Error(String(r.status));
         const data = await r.json();
         if (!stop) {

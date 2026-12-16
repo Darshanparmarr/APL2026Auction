@@ -1,6 +1,4 @@
 node_modules
 dist
-# Real player data: keep it off GitHub (import it in the browser instead)
-sample/*.xlsx
 # Excel lock files
 ~$*

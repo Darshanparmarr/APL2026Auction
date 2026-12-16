@@ -3,6 +3,9 @@ import { Crown, Radio, WifiOff, Trophy, Gavel } from 'lucide-react';
 import { RULES, currentPlayer, currentRound, pendingInRound, teamName, teamStats } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { useLiveFeed } from '../lib/live.js';
+import { roundsOf, useAuctionData } from '../lib/data.js';
+import { PlayersByRound } from './ImportScreen.jsx';
+import { TEAM_COLORS } from '../lib/theme.js';
 import Logo from './Logo.jsx';
 import { PlayerAvatar, TeamBadge, CricketBall } from './Avatar.jsx';
 import { AnimatedNumber, RoundBanner, SoldCelebration } from './Effects.jsx';
@@ -32,11 +35,7 @@ export default function ViewerScreen() {
 
   if (!state || state.phase === 'import') {
     return (
-      <Waiting
-        title={feed === null && !error ? 'Connecting…' : 'Auction starts soon'}
-        text={error ? 'Waiting for connection… this page updates by itself.' : 'Keep this page open. It updates live as soon as the auction begins.'}
-        error={error}
-      />
+<PreAuction error={error} />
     );
   }
 
@@ -212,15 +211,43 @@ function Mini({ label, value, accent }) {
   );
 }
 
-function Waiting({ title, text, error }) {
+/** Before the auction starts: every team and every player, from the built-in Excel file. */
+function PreAuction({ error }) {
+  const { data } = useAuctionData();
+  const teams = data ? data.teams.filter((t) => t.name.trim()) : [];
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center px-4 text-center">
-      <Logo size="lg" />
-      <h1 className="font-display mt-6 text-4xl font-extrabold text-navy2 sm:text-5xl">{title}</h1>
-      <p className="mt-3 max-w-md text-lg text-muted">{text}</p>
-      <span className={`mt-6 flex items-center gap-2 rounded-full px-4 py-2 font-bold ${error ? 'bg-lose/10 text-lose' : 'bg-win/10 text-win'}`}>
-        {error ? <WifiOff size={18} /> : <Radio size={18} className="animate-pulse" />} {error ? 'Reconnecting…' : 'Waiting for the auction'}
-      </span>
+    <div className="min-h-dvh pb-10">
+      <section className="relative overflow-hidden bg-white py-8">
+        <div className="streak absolute inset-x-0 top-0 h-2" />
+        <div className="mx-auto flex max-w-3xl flex-col items-center px-4 text-center">
+          <Logo size="md" />
+          <h1 className="font-display mt-5 text-4xl font-extrabold text-navy2 sm:text-6xl">Auction starts soon</h1>
+          <p className="mt-3 max-w-md text-lg text-muted">Keep this page open. It updates live as soon as the auction begins.</p>
+          <span className={`mt-5 flex items-center gap-2 rounded-full px-4 py-2 font-bold ${error ? 'bg-lose/10 text-lose' : 'bg-win/10 text-win'}`}>
+            {error ? <WifiOff size={18} /> : <Radio size={18} className="animate-pulse" />} {error ? 'Reconnecting…' : 'Waiting for the auction'}
+          </span>
+        </div>
+        <div className="streak absolute inset-x-0 bottom-0 h-1" />
+      </section>
+      {data && (
+        <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+          <section className="card p-5 sm:p-6">
+            <h2 className="font-display mb-4 text-2xl font-bold text-navy2">Teams and mentors</h2>
+            <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))]">
+              {teams.map((t, i) => (
+                <div key={t.name} className="flex items-center gap-3 rounded-2xl bg-paper p-3">
+                  <TeamBadge name={t.name} color={TEAM_COLORS[i % TEAM_COLORS.length]} size={42} />
+                  <div className="leading-tight">
+                    <div className="font-display text-lg font-bold" style={{ color: TEAM_COLORS[i % TEAM_COLORS.length] }}>{t.name}</div>
+                    <div className="flex items-start gap-1 text-sm text-muted"><Crown size={13} className="mt-0.5 shrink-0 text-orange" /> {t.mentor}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+          <PlayersByRound players={data.players} rounds={roundsOf(data.players)} />
+        </main>
+      )}
     </div>
   );
 }

@@ -9,7 +9,9 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const raw = await readFeed();
       return send(res, 200, raw ? JSON.parse(raw) : { state: null }, {
-        'Cache-Control': 'public, max-age=0, s-maxage=1, stale-while-revalidate=2',
+        // Browsers never cache (always fresh); Vercel's CDN shares one copy for 1 second.
+        'Cache-Control': 'no-store',
+        'Vercel-CDN-Cache-Control': 'max-age=1',
       });
     }
     if (req.method === 'POST') {
