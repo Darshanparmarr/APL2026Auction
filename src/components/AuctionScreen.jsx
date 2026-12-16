@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, CheckCircle2, Undo2, RotateCcw, Info, SkipForward, Flag, Crown, Minus, Plus, Lock, BookOpen } from 'lucide-react';
+import { ChevronRight, CheckCircle2, Undo2, RotateCcw, Info, SkipForward, Flag, Crown, Minus, Plus, Lock, BookOpen, Radio, WifiOff, LogOut } from 'lucide-react';
 import {
   RULES, buyBlock, currentPlayer, fixedSale, currentRound, isValidBidAmount, nextBid, pendingInRound, roundPlayers, teamName, teamStats,
 } from '../lib/auction.js';
@@ -19,7 +19,7 @@ function prevBid(amount) {
   return prev;
 }
 
-export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset }) {
+export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset, onPreview, liveStatus = 'off', onLogout }) {
   const [confirm, setConfirm] = useState(null); // 'sold' | 'finish'
   const [teamInfo, setTeamInfo] = useState(null);
   // Quick-sale entry for the player on stage. Ignored once a different player is on stage.
@@ -72,6 +72,13 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset 
     const next = dir > 0 ? Math.min(nextBid(price), topPrice || nextBid(price)) : prevBid(price);
     setEntry({ ...current, playerId: player.id, price: String(next) });
   };
+
+  // Tell the live viewer page which team / price is being set right now.
+  const previewTeam = live ? current.teamId : null;
+  const previewPlayer = live ? player.id : null;
+  useEffect(() => {
+    onPreview?.(previewPlayer ? { playerId: previewPlayer, teamId: previewTeam, price } : null);
+  }, [onPreview, previewPlayer, previewTeam, price]);
 
   // Show the "next round" banner when the auction moves forward a round.
   const lastRound = useRef(state.roundIndex);
@@ -142,9 +149,10 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset 
             <Stat label="Left in round" value={pendingRound.length} />
           </div>
 
+          <LivePill status={liveStatus} />
           <button
             onClick={() => setRulesOpen(true)}
-            className="ml-auto flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-navy hover:bg-paper"
+            className=" flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-navy hover:bg-paper"
           >
             <BookOpen size={18} /> <span className="hidden md:inline">Rule book</span>
           </button>
@@ -154,6 +162,11 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset 
           >
             <RotateCcw size={18} /> <span className="hidden md:inline">Reset auction</span>
           </button>
+          {onLogout && liveStatus !== 'off' && (
+            <button onClick={onLogout} title="Log out" aria-label="Log out" className="flex min-h-11 items-center rounded-xl px-2 text-muted hover:bg-paper hover:text-navy">
+              <LogOut size={18} />
+            </button>
+          )}
         </div>
         <div className="streak h-1" />
       </header>
@@ -428,6 +441,25 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset 
       {rulesOpen && <RuleBookDialog onClose={() => setRulesOpen(false)} />}
       {banner && <RoundBanner text={banner} onDone={() => setBanner(null)} />}
     </div>
+  );
+}
+
+function LivePill({ status }) {
+  const look = {
+    live: ['bg-win/10 text-win', 'LIVE', true],
+    sending: ['bg-paper text-muted', 'Connecting…', false],
+    error: ['bg-lose/10 text-lose', 'Offline – retrying', false],
+    denied: ['bg-lose/10 text-lose', 'Log in again', false],
+    off: ['bg-paper text-muted', 'Not broadcasting', false],
+  }[status] || ['bg-paper text-muted', status, false];
+  return (
+    <span
+      className={`ml-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold ${look[0]}`}
+      title="Live viewer page status. The auction keeps working even when this is offline."
+    >
+      {look[2] ? <Radio size={16} className="animate-pulse" /> : <WifiOff size={16} />}
+      <span className="hidden sm:inline">{look[1]}</span>
+    </span>
   );
 }
 

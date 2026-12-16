@@ -4,6 +4,7 @@ import ImportScreen from './components/ImportScreen.jsx';
 import AuctionScreen from './components/AuctionScreen.jsx';
 import ResultsScreen from './components/ResultsScreen.jsx';
 import { ConfirmDialog } from './components/Modal.jsx';
+import { usePublisher } from './lib/live.js';
 
 const STORAGE_KEY = 'apl-auction-2026';
 const MAX_HISTORY = 500;
@@ -16,10 +17,14 @@ function loadSaved() {
   return { state: initialState(), history: [] };
 }
 
-export default function App() {
+export default function App({ creds = null, onLogout }) {
   const [{ state, history }, setStore] = useState(loadSaved);
   const [message, setMessage] = useState(null); // { text, kind: 'error' | 'ok' }
   const [askReset, setAskReset] = useState(false);
+  // What the auctioneer has picked but not sold yet (team + price), shown to viewers.
+  const [preview, setPreview] = useState(null);
+  // Send every change to the live viewer page (only when logged in as admin).
+  const liveStatus = usePublisher(creds, state, preview);
 
   // Save progress after every change.
   useEffect(() => {
@@ -71,7 +76,16 @@ export default function App() {
     <div className="min-h-dvh">
       {state.phase === 'import' && <ImportScreen onStart={start} />}
       {state.phase === 'auction' && (
-        <AuctionScreen state={state} dispatch={dispatch} undo={undo} canUndo={history.length > 0} onReset={() => setAskReset(true)} />
+        <AuctionScreen
+          state={state}
+          dispatch={dispatch}
+          undo={undo}
+          canUndo={history.length > 0}
+          onReset={() => setAskReset(true)}
+          onPreview={setPreview}
+          liveStatus={liveStatus}
+          onLogout={onLogout}
+        />
       )}
       {state.phase === 'results' && (
         <ResultsScreen state={state} dispatch={dispatch} undo={undo} canUndo={history.length > 0} onReset={() => setAskReset(true)} />
