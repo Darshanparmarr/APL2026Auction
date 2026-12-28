@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Crown, Radio, WifiOff, Trophy, Gavel, BookOpen } from 'lucide-react';
+import { Crown, Radio, WifiOff, Trophy, Gavel, BookOpen, Users } from 'lucide-react';
 import RuleBookDialog, { RuleList } from './RuleBook.jsx';
 import { RULES, currentPlayer, currentRound, pendingInRound, teamName, teamStats } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { useLiveFeed } from '../lib/live.js';
 import { roundsOf, useAuctionData } from '../lib/data.js';
 import { PlayersByRound } from './ImportScreen.jsx';
-import { TEAM_COLORS } from '../lib/theme.js';
 import Logo from './Logo.jsx';
+import Squads from './Squads.jsx';
+import { Modal } from './Modal.jsx';
 import { PlayerAvatar, TeamBadge, CricketBall } from './Avatar.jsx';
 import { AnimatedNumber, RoundBanner, SoldCelebration } from './Effects.jsx';
 
@@ -21,6 +22,7 @@ export default function ViewerScreen() {
   const [sale, setSale] = useState(null);
   const [banner, setBanner] = useState(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [squadsOpen, setSquadsOpen] = useState(false);
   const prev = useRef(null);
   useEffect(() => {
     if (!state || state.phase === 'import') { prev.current = null; return; }
@@ -83,6 +85,9 @@ export default function ViewerScreen() {
               <div className="font-display num text-xl font-bold text-navy">{sold}/{state.players.length}</div>
             </div>
           </div>
+          <button onClick={() => setSquadsOpen(true)} className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-navy hover:bg-paper">
+            <Users size={18} /> Squads
+          </button>
           <button onClick={() => setRulesOpen(true)} className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-navy hover:bg-paper">
             <BookOpen size={18} /> Rules
           </button>
@@ -168,6 +173,11 @@ export default function ViewerScreen() {
       {sale && <SoldCelebration key={sale.key} sale={sale} onClose={() => setSale(null)} />}
       {banner && <RoundBanner text={banner} onDone={() => setBanner(null)} />}
       {rulesOpen && <RuleBookDialog onClose={() => setRulesOpen(false)} />}
+      {squadsOpen && (
+        <Modal title="Team squads" onClose={() => setSquadsOpen(false)} wide="xl">
+          <Squads heading={false} />
+        </Modal>
+      )}
     </div>
   );
 }
@@ -220,7 +230,6 @@ function Mini({ label, value, accent }) {
 /** Before the auction starts: every team and every player, from the built-in Excel file. */
 function PreAuction({ error }) {
   const { data } = useAuctionData();
-  const teams = data ? data.teams.filter((t) => t.name.trim()) : [];
   return (
     <div className="min-h-dvh pb-10">
       <section className="relative overflow-hidden bg-white py-8">
@@ -235,31 +244,16 @@ function PreAuction({ error }) {
         </div>
         <div className="streak absolute inset-x-0 bottom-0 h-1" />
       </section>
-      {data && (
-        <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-          <section className="card p-5 sm:p-6">
-            <h2 className="font-display mb-4 text-2xl font-bold text-navy2">Teams and mentors</h2>
-            <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))]">
-              {teams.map((t, i) => (
-                <div key={t.name} className="flex items-center gap-3 rounded-2xl bg-paper p-3">
-                  <TeamBadge name={t.name} color={TEAM_COLORS[i % TEAM_COLORS.length]} size={42} />
-                  <div className="leading-tight">
-                    <div className="font-display text-lg font-bold" style={{ color: TEAM_COLORS[i % TEAM_COLORS.length] }}>{t.name}</div>
-                    <div className="flex items-start gap-1 text-sm text-muted"><Crown size={13} className="mt-0.5 shrink-0 text-orange" /> {t.mentor}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-          <PlayersByRound players={data.players} rounds={roundsOf(data.players)} />
-          <section className="card p-5 sm:p-6">
-            <h2 className="font-display mb-4 flex items-center gap-2 text-2xl font-bold text-navy2">
-              <BookOpen size={26} className="text-orange" /> Auction rules
-            </h2>
-            <RuleList />
-          </section>
-        </main>
-      )}
+      <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
+        <Squads />
+        {data && <PlayersByRound players={data.players} rounds={roundsOf(data.players)} />}
+        <section className="card p-5 sm:p-6">
+          <h2 className="font-display mb-4 flex items-center gap-2 text-2xl font-bold text-navy2">
+            <BookOpen size={26} className="text-orange" /> Auction rules
+          </h2>
+          <RuleList />
+        </section>
+      </main>
     </div>
   );
 }

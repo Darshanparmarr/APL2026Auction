@@ -11,7 +11,7 @@ export function Modal({ title, onClose, children, wide = false }) {
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-navy3/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
       <div
-        className={`card max-h-[92dvh] w-full animate-reveal overflow-auto rounded-b-none p-5 sm:rounded-b-[1.25rem] sm:p-7 ${wide ? 'sm:max-w-3xl' : 'sm:max-w-xl'}`}
+        className={`card max-h-[92dvh] w-full animate-reveal overflow-auto rounded-b-none p-5 sm:rounded-b-[1.25rem] sm:p-7 ${wide === 'xl' ? 'sm:max-w-6xl' : wide ? 'sm:max-w-3xl' : 'sm:max-w-xl'}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
