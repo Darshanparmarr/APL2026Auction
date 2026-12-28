@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Crown, Radio, WifiOff, Trophy, Gavel, BookOpen, Users } from 'lucide-react';
-import RuleBookDialog from './RuleBook.jsx';
+import { Crown, Radio, WifiOff, Trophy, Gavel, Users } from 'lucide-react';
 import { RULES, currentPlayer, currentRound, pendingInRound, teamName, teamStats } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { useLiveFeed } from '../lib/live.js';
@@ -19,7 +18,6 @@ export default function ViewerScreen() {
   // Celebrate new sales and new rounds (not on the first load).
   const [sale, setSale] = useState(null);
   const [banner, setBanner] = useState(null);
-  const [rulesOpen, setRulesOpen] = useState(false);
   const [squadsOpen, setSquadsOpen] = useState(false);
   const prev = useRef(null);
   useEffect(() => {
@@ -37,7 +35,7 @@ export default function ViewerScreen() {
 
   if (!state || state.phase === 'import') {
     return (
-<PreAuction error={error} />
+<PreAuction />
     );
   }
 
@@ -85,9 +83,6 @@ export default function ViewerScreen() {
           </div>
           <button onClick={() => setSquadsOpen(true)} className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-navy hover:bg-paper">
             <Users size={18} /> Squads
-          </button>
-          <button onClick={() => setRulesOpen(true)} className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-navy hover:bg-paper">
-            <BookOpen size={18} /> Rules
           </button>
           <span className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold ${error ? 'bg-lose/10 text-lose' : 'bg-win/10 text-win'}`}>
             {error ? <WifiOff size={16} /> : <Radio size={16} className="animate-pulse" />} {error ? 'Reconnecting' : 'LIVE'}
@@ -170,7 +165,6 @@ export default function ViewerScreen() {
 
       {sale && <SoldCelebration key={sale.key} sale={sale} onClose={() => setSale(null)} />}
       {banner && <RoundBanner text={banner} onDone={() => setBanner(null)} />}
-      {rulesOpen && <RuleBookDialog onClose={() => setRulesOpen(false)} />}
       {squadsOpen && (
         <Modal title="Team squads" onClose={() => setSquadsOpen(false)} wide="xl">
           <Squads heading={false} />
@@ -226,18 +220,13 @@ function Mini({ label, value, accent }) {
 }
 
 /** Before the auction starts: every team and every player, from the built-in Excel file. */
-function PreAuction({ error }) {
+function PreAuction() {
   return (
     <div className="min-h-dvh pb-10">
       <section className="relative overflow-hidden bg-white py-8">
         <div className="streak absolute inset-x-0 top-0 h-2" />
         <div className="mx-auto flex max-w-3xl flex-col items-center px-4 text-center">
           <Logo size="md" />
-          <h1 className="font-display mt-5 text-4xl font-extrabold text-navy2 sm:text-6xl">Auction starts soon</h1>
-          <p className="mt-3 max-w-md text-lg text-muted">Keep this page open. It updates live as soon as the auction begins.</p>
-          <span className={`mt-5 flex items-center gap-2 rounded-full px-4 py-2 font-bold ${error ? 'bg-lose/10 text-lose' : 'bg-win/10 text-win'}`}>
-            {error ? <WifiOff size={18} /> : <Radio size={18} className="animate-pulse" />} {error ? 'Reconnecting…' : 'Waiting for the auction'}
-          </span>
         </div>
         <div className="streak absolute inset-x-0 bottom-0 h-1" />
       </section>
