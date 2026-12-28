@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Crown, Radio, WifiOff, Trophy, Gavel, BookOpen, Users } from 'lucide-react';
-import RuleBookDialog, { RuleList } from './RuleBook.jsx';
+import RuleBookDialog from './RuleBook.jsx';
 import { RULES, currentPlayer, currentRound, pendingInRound, teamName, teamStats } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { useLiveFeed } from '../lib/live.js';
-import { roundsOf, useAuctionData } from '../lib/data.js';
-import { PlayersByRound } from './ImportScreen.jsx';
 import Logo from './Logo.jsx';
 import Squads from './Squads.jsx';
 import { Modal } from './Modal.jsx';
@@ -229,7 +227,6 @@ function Mini({ label, value, accent }) {
 
 /** Before the auction starts: every team and every player, from the built-in Excel file. */
 function PreAuction({ error }) {
-  const { data } = useAuctionData();
   return (
     <div className="min-h-dvh pb-10">
       <section className="relative overflow-hidden bg-white py-8">
@@ -246,13 +243,6 @@ function PreAuction({ error }) {
       </section>
       <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
         <Squads />
-        {data && <PlayersByRound players={data.players} rounds={roundsOf(data.players)} />}
-        <section className="card p-5 sm:p-6">
-          <h2 className="font-display mb-4 flex items-center gap-2 text-2xl font-bold text-navy2">
-            <BookOpen size={26} className="text-orange" /> Auction rules
-          </h2>
-          <RuleList />
-        </section>
       </main>
     </div>
   );
