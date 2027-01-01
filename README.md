@@ -13,7 +13,7 @@ For the auction day you can also run `npm run build` and then `npm run preview`.
 
 ## Auction workflow
 
-1. Open `/admin` and log in. The setup screen starts with the built-in APL list. To run a different auction:
+1. Open `/admin` and log in. The setup screen starts blank (**Load original APL list** fills in the built-in teams and players). **Reset auction** also clears the setup. To prepare an auction:
    - set the **number of teams** (2–12) and **number of rounds** (2–15, including the Captain Round), and type the team and mentor names;
    - set the **players in each round** (in steps of the team count: with 5 teams, 10 players means every team buys 2 in that round) or click **Add round**. A team buys at most 15 players in total;
    - set the **wallet** of every team and the **base price**, for all rounds together or for each round;

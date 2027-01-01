@@ -8,7 +8,7 @@ import {
   applyAction, basePriceOf, highlightsOf, ladderFloor, shuffleRounds, titleOf, buyBlock, roundConflict, createAuction, nextBid, isValidBidAmount, teamStats, currentRound, pendingInRound, RULES,
 } from '../src/lib/auction.js';
 import { parseWorkbook, exportResults, normalizeRound, buildTemplate } from '../src/lib/excel.js';
-import { applyUpload, checkSetup, defaultSetup, resizeTeams } from '../src/lib/setup.js';
+import { applyUpload, blankSetup, checkSetup, defaultSetup, resizeTeams } from '../src/lib/setup.js';
 import { compareWithLive } from '../src/lib/sync.js';
 import { buildSampleWorkbook } from '../scripts/make-sample.js';
 
@@ -421,6 +421,13 @@ test('setup problems are reported', () => {
   assert.match(checkSetup({ ...base, teams: data.teams.slice(0, 4), perTeam: ones(7) }).problems.join(), /Too many players.*Round 1 \(5 of 4\)/);
   assert.match(checkSetup({ ...base, teams: makeTeams(6), perTeam: ones(7) }).warnings.join(), /Not enough players.*Round 1 \(5 of 6\)/);
   assert.match(checkSetup({ ...base, teams: resizeTeams(data.teams, 6), perTeam: ones(7) }).problems.join(), /needs a name/);
+});
+test('a new setup is blank and cannot start until it is filled', () => {
+  const b = blankSetup();
+  assert.equal(b.teams.length, b.teamCount);
+  assert.ok(b.teams.every((t) => !t.name && !t.mentor));
+  assert.deepEqual(b.players, []);
+  assert.match(checkSetup(b).problems.join(), /needs a name.*mentor.*player list is empty/);
 });
 test('upload must match the chosen number of teams', () => {
   const setup = defaultSetup(data);

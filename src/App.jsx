@@ -4,6 +4,7 @@ import ImportScreen from './components/ImportScreen.jsx';
 import AuctionScreen from './components/AuctionScreen.jsx';
 import ResultsScreen from './components/ResultsScreen.jsx';
 import { ConfirmDialog, Modal } from './components/Modal.jsx';
+import { saveSetup } from './lib/setup.js';
 import { usePublisher } from './lib/live.js';
 import { compareWithLive, fetchFeed } from './lib/sync.js';
 
@@ -125,6 +126,7 @@ export default function App({ creds = null, onLogout }) {
 
   const reset = () => {
     localStorage.removeItem(STORAGE_KEY);
+    saveSetup(null); // the next auction starts with a blank setup
     setStore({ state: initialState(), history: [] });
     setAskReset(false);
     startedHere.current = false;
@@ -173,7 +175,7 @@ export default function App({ creds = null, onLogout }) {
           onCancel={() => setAskReset(false)}
           onConfirm={reset}
         >
-          This deletes every sale and the saved progress. Teams, rounds and the player list are kept. This cannot be undone.
+          This deletes everything: all sales, teams, rounds, prices and players. The next auction starts blank. Download the final Excel first if you need it. This cannot be undone.
         </ConfirmDialog>
       )}
     </div>

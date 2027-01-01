@@ -16,11 +16,18 @@ const SETTINGS = { name: RULES.NAME, year: RULES.YEAR, bids: RULES.BIDS, shuffle
  * perTeam = players each team buys in every round, so a round has teamCount × perTeam[i] players.
  * roundNames = the admin's own names. Players keep the standard names (Captain Round, Round 1 …) until the start.
  * basePrices = base price of every round.
- * players = null means the built-in list. `teams` may be longer than teamCount, so names
+ * players = null (setups saved by older versions) means the built-in list. `teams` may be longer than teamCount, so names
  * are not lost when the admin lowers the number and raises it again.
+ *
+ * Every new auction starts blank: no team names, mentors or players.
  */
+export function blankSetup() {
+  return { ...defaultSetup({ teams: resizeTeams([], 5), players: [], warnings: [] }), fileName: '' };
+}
+
+/** The original APL teams and players, from the Excel file built into the website. */
 export function defaultSetup(data) {
-  return { ...SETTINGS, teamCount: data.teams.length, perTeam: DEFAULT_PER_TEAM, roundNames: roundNames(DEFAULT_PER_TEAM.length), basePrices: basePrices(DEFAULT_PER_TEAM), teams: data.teams, players: null, warnings: [], fileName: '' };
+  return { ...SETTINGS, teamCount: data.teams.length, perTeam: DEFAULT_PER_TEAM, roundNames: roundNames(DEFAULT_PER_TEAM.length), basePrices: basePrices(DEFAULT_PER_TEAM), teams: data.teams, players: data.players, warnings: data.warnings, fileName: 'original APL list' };
 }
 
 export function loadSetup() {

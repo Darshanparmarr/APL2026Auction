@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Play, AlertTriangle, CheckCircle2, BookOpen, Download, Upload, Plus, RotateCcw, Radio } from 'lucide-react';
+import { Play, AlertTriangle, CheckCircle2, BookOpen, Download, Upload, ListRestart, Plus, Trash2, Radio } from 'lucide-react';
 import { useAuctionData } from '../lib/data.js';
 import { roundNames, sum, titleOf } from '../lib/auction.js';
 import { downloadTemplate, parseWorkbook } from '../lib/excel.js';
-import { LIMITS, applyUpload, checkSetup, defaultSetup, loadSetup, resizeTeams, saveSetup, teamNameProblems } from '../lib/setup.js';
+import { LIMITS, applyUpload, blankSetup, checkSetup, defaultSetup, loadSetup, resizeTeams, saveSetup, teamNameProblems } from '../lib/setup.js';
 import { TeamBadge } from './Avatar.jsx';
 import { Field, NumberField, Stepper } from './Fields.jsx';
 import Logo from './Logo.jsx';
@@ -12,22 +12,22 @@ import PlayerEditor from './PlayerEditor.jsx';
 import { RuleList } from './RuleBook.jsx';
 import { pts, TEAM_COLORS } from '../lib/theme.js';
 
-/** Admin setup: teams, rounds and player list. Starts from the Excel file built into the website. */
+/** Admin setup: teams, rounds and player list. Starts blank; the original APL list can be loaded. */
 export default function ImportScreen({ onStart, live, onResume }) {
   const { data, error } = useAuctionData();
-  const [edited, setEdited] = useState(loadSetup); // null until the admin changes something
+  const [edited, setEdited] = useState(loadSetup); // null = blank, nothing entered yet
   const [uploadError, setUploadError] = useState('');
   const [askReplace, setAskReplace] = useState(false); // starting would replace a live auction
-  const [askRestore, setAskRestore] = useState(false);
+  const [ask, setAsk] = useState(null); // 'clear' | 'original'
   const fileInput = useRef(null);
 
   useEffect(() => saveSetup(edited), [edited]);
 
-  const setup = edited || (data && defaultSetup(data));
+  const setup = edited || blankSetup();
   const players = setup?.players || data?.players || [];
   const teams = setup ? setup.teams.slice(0, setup.teamCount).map((t) => ({ name: t.name.trim(), mentor: t.mentor.trim() })) : [];
   const rounds = setup ? roundNames(setup.perTeam.length) : [];
-  const ready = setup && data;
+  const ready = Boolean(setup.players || data);
   // The fields may be empty while the admin is typing; an empty number counts as 0 and is reported.
   const settings = setup && {
     name: setup.name.trim(), year: setup.year.trim(), perTeam: setup.perTeam, names: setup.roundNames.map((n) => n.trim()), purse: Number(setup.purse), basePrices: setup.basePrices.map(Number),
@@ -50,9 +50,10 @@ export default function ImportScreen({ onStart, live, onResume }) {
 
   const setBids = (key, i, n) => change({ bids: { ...setup.bids, [key]: setup.bids[key].map((x, j) => (j === i ? n : x)) } });
   const editPlayers = (next) => {
-    const from = setup.players ? setup.fileName : 'original APL list';
-    change({ players: next, warnings: fileWarnings, fileName: from.endsWith(' (edited)') ? from : `${from} (edited)` });
+    const from = setup.players ? setup.fileName || 'typed in here' : 'original APL list';
+    change({ players: next, warnings: fileWarnings, fileName: from === 'typed in here' || from.endsWith(' (edited)') ? from : `${from} (edited)` });
   };
+  const loadOriginal = () => { setEdited(defaultSetup(data)); setUploadError(''); setAsk(null); };
   const start = () => onStart({ teams, players, ...settings, shuffle: setup.shuffle });
 
   const upload = async (e) => {
@@ -82,7 +83,7 @@ export default function ImportScreen({ onStart, live, onResume }) {
               <CheckCircle2 size={22} className="shrink-0 text-win" /> {players.length} players · {teams.length} teams · {rounds.length} rounds
             </p>
           )}
-          {!data && !error && <p className="mt-3 text-lg text-muted">Loading players…</p>}
+          {!ready && !error && <p className="mt-3 text-lg text-muted">Loading players…</p>}
           {error && (
             <div className="mt-6 flex items-center gap-3 rounded-xl bg-lose/10 px-5 py-3 text-left text-lg font-semibold text-lose">
               <AlertTriangle className="shrink-0" /> {error}
@@ -121,11 +122,16 @@ export default function ImportScreen({ onStart, live, onResume }) {
           <section className="card animate-rise p-5 sm:p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-display text-2xl font-bold text-navy2">Teams and rounds</h2>
-              {edited && (
-                <button onClick={() => setAskRestore(true)} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-muted hover:bg-paper hover:text-navy">
-                  <RotateCcw size={18} /> Restore original list
+              <div className="flex flex-wrap gap-1">
+                <button disabled={!data} onClick={() => (edited ? setAsk('original') : loadOriginal())} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-navy hover:bg-paper disabled:opacity-40">
+                  <ListRestart size={18} /> Load original APL list
                 </button>
-              )}
+                {edited && (
+                  <button onClick={() => setAsk('clear')} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-muted hover:bg-lose/10 hover:text-lose">
+                    <Trash2 size={18} /> Clear everything
+                  </button>
+                )}
+              </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Stepper
@@ -234,7 +240,7 @@ export default function ImportScreen({ onStart, live, onResume }) {
             {uploadError && (
               <p role="alert" className="mt-3 flex gap-2 font-semibold text-lose"><AlertTriangle size={20} className="mt-0.5 shrink-0" /> {uploadError}</p>
             )}
-            <p className="mt-3 text-sm text-muted">Current list: <b className="text-navy break-words">{setup.players ? setup.fileName : 'original APL list'}</b></p>
+            <p className="mt-3 text-sm text-muted">Current list: <b className="text-navy break-words">{!setup.players ? 'original APL list' : players.length ? setup.fileName : 'empty'}</b></p>
             {fileWarnings.length > 0 && (
               <ul className="mt-3 space-y-1 rounded-2xl border border-orange/30 bg-orange/10 px-5 py-4 text-[#9A4A0B]">
                 {fileWarnings.map((w) => (
@@ -279,15 +285,17 @@ export default function ImportScreen({ onStart, live, onResume }) {
           {titleOf(live).full} is still running. Starting a new auction removes it from the viewer page.
         </ConfirmDialog>
       )}
-      {askRestore && (
+      {ask && (
         <ConfirmDialog
-          title="Restore original list?"
-          confirmText="YES, RESTORE"
+          title={ask === 'clear' ? 'Clear everything?' : 'Load original APL list?'}
+          confirmText={ask === 'clear' ? 'YES, CLEAR' : 'YES, LOAD'}
           danger
-          onCancel={() => setAskRestore(false)}
-          onConfirm={() => { setEdited(null); setUploadError(''); setAskRestore(false); }}
+          onCancel={() => setAsk(null)}
+          onConfirm={ask === 'clear' ? () => { setEdited(null); setUploadError(''); setAsk(null); } : loadOriginal}
         >
-          All settings on this page, including edited or uploaded players, are replaced by the original APL list.
+          {ask === 'clear'
+            ? 'All settings, team names and players on this page are deleted.'
+            : 'All settings, team names and players on this page are replaced by the original APL list.'}
         </ConfirmDialog>
       )}
     </div>
