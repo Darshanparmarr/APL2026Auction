@@ -50,7 +50,7 @@ const rulesList = ({ teamCount, perTeam, purse, basePrices, bids, names }, toBuy
   {
     icon: ListOrdered,
     title: 'Rounds',
-    text: <>{names.length} rounds: {names.join(', ')}. Each team buys <b>{roundShare(perTeam, names)}</b>.</>,
+    text: <>{names.length} rounds: {names.join(', ')}. The auctioneer chooses which round comes next. Each team buys <b>{roundShare(perTeam, names)}</b>.</>,
   },
   {
     icon: UserX,

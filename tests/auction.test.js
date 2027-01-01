@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as XLSX from 'xlsx';
 import {
+  lotOf, roundUntouched, roundsLeft,
   applyAction, basePriceOf, highlightsOf, ladderFloor, shuffleRounds, titleOf, buyBlock, roundConflict, createAuction, nextBid, isValidBidAmount, teamStats, currentRound, pendingInRound, RULES,
 } from '../src/lib/auction.js';
 import { parseWorkbook, exportResults, normalizeRound, buildTemplate } from '../src/lib/excel.js';
@@ -550,6 +551,36 @@ test('renamed rounds work in the template, upload, rules and auction', () => {
   assert.equal(teamStats(s.state, 't0').slots, 0);
   assert.match(checkSetup({ ...d, perTeam, names: ['A', 'a ', ''] }).problems.join(), /needs a name.*must be different/);
   assert.match(checkSetup({ ...d, perTeam, names: ['A', 'B', 'unsold round'] }).problems.join(), /re-auction/);
+});
+
+test('the auctioneer chooses the round order', () => {
+  const s = session({ ...data, basePrices: [1000, 500, 500, 500, 500, 500, 300] });
+  const playRound = (price) => { for (let i = 0; i < 5; i++) { s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, i), amount: price }); } };
+  s.ok('CHOOSE_ROUND', { round: 'Round 6' }); // first round
+  assert.equal(currentRound(s.state), 'Round 6');
+  s.undo(); assert.equal(currentRound(s.state), 'Captain Round');
+  s.ok('CHOOSE_ROUND', { round: 'Round 6' });
+  s.ok('NEXT_PLAYER');
+  assert.equal(s.state.players.find((p) => p.id === s.state.currentPlayerId).round, 'Round 6');
+  assert.equal(lotOf(s.state), 1);
+  assert.equal(roundUntouched(s.state), false);
+  assert.match(s.do('CHOOSE_ROUND', { round: 'Round 1' }), /already started/);
+  assert.equal(teamStats(s.state, 't0').maxBid, 10000 - 1000 - 5 * 500);
+  s.ok('SELL', { teamId: 't0', amount: 300 });
+  for (let i = 1; i < 5; i++) { s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, i), amount: 300 }); }
+  assert.match(s.do('NEXT_ROUND', { round: 'Round 6' }), /already been played/);
+  s.ok('NEXT_ROUND', { round: 'Round 3' });
+  assert.deepEqual(roundsLeft(s.state), ['Captain Round', 'Round 1', 'Round 2', 'Round 4', 'Round 5']);
+  playRound(500);
+  assert.equal(lotOf(s.state), 10);
+  s.ok('NEXT_ROUND'); // no choice: next in order
+  assert.equal(currentRound(s.state), 'Captain Round');
+  playRound(1000);
+  for (let r = 0; r < 4; r++) { s.ok('NEXT_ROUND'); playRound(500); }
+  assert.deepEqual(roundsLeft(s.state), []);
+  s.ok('NEXT_ROUND');
+  assert.equal(s.state.phase, 'results');
+  for (const t of s.state.teams) assert.equal(teamStats(s.state, t.id).slots, 0);
 });
 
 console.log(`\n${passed} tests passed${process.exitCode ? ', SOME FAILED' : ''}`);

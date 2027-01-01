@@ -26,7 +26,8 @@ For the auction day you can also run `npm run build` and then `npm run preview`.
    Then **START AUCTION**. Teams and rounds cannot be changed while an auction is running.
 2. **NEXT PLAYER** → click the team that bought the player → set the **final price** with − / + (it starts at the round's base price, moves only in the rule steps and stops at the team's max bid; there is no typing) → **SOLD** → confirm.
    If nobody buys the player, click **UNSOLD**. Unsold players can be auctioned again from the results screen after the last round.
-3. When every player in the round is sold or unsold, click **NEXT ROUND**. After the last round click **FINISH AUCTION**.
+3. Before the first player of a round, and after each round, the side panel lists the rounds that are left: choose which one comes next (by default the next in order).
+   When every player in the round is sold or unsold, click **NEXT ROUND**. After the last round click **FINISH AUCTION**.
 4. On the results screen click **DOWNLOAD FINAL EXCEL**.
 
 **UNDO** reverses the last action (sale, next player, next round), including purse and squad changes. Clicking a team card when no player is on stage (or the ⓘ icon at any time) shows that team's squad.

@@ -220,6 +220,21 @@ export const currentRound = (s) => s.rounds[s.roundIndex];
 export const currentPlayer = (s) => s.players.find((p) => p.id === s.currentPlayerId) || null;
 export const roundPlayers = (s) => s.players.filter((p) => p.pool === currentRound(s));
 export const pendingInRound = (s) => roundPlayers(s).filter((p) => p.status === 'pending');
+/** Rounds that have not been played yet, after the current one. */
+export const roundsLeft = (s) => s.rounds.slice(s.roundIndex + 1);
+
+/** True while nobody of the current round has been on stage, so another round can still go first. */
+export const roundUntouched = (s) => s.phase === 'auction' && !s.currentPlayerId && roundPlayers(s).every((p) => p.status === 'pending');
+
+/** Number of the player on stage, counted in the order the auction really went. */
+export const lotOf = (s) => s.players.filter((p) => p.status !== 'pending').length + (currentPlayer(s)?.status === 'pending' ? 1 : 0);
+
+/** The round order with `round` moved to position `index`; the others keep their order. */
+function moveRound(rounds, round, index) {
+  const rest = rounds.filter((r) => r !== round);
+  return [...rest.slice(0, index), round, ...rest.slice(index)];
+}
+
 export const teamName = (s, id) => s.teams.find((t) => t.id === id)?.name || '';
 
 /**
@@ -343,7 +358,18 @@ export function applyAction(state, action) {
       const base = { ...state, currentPlayerId: null, bidding: false, bid: null, selectedTeamId: null };
       if (state.roundIndex >= state.rounds.length - 1)
         return ok({ ...base, phase: 'results' }, 'Auction finished');
-      return ok({ ...base, roundIndex: state.roundIndex + 1 }, `Moved to ${state.rounds[state.roundIndex + 1]}`);
+      // The auctioneer may pick any round that is left; without a choice the next one in order follows.
+      const next = action.round ?? state.rounds[state.roundIndex + 1];
+      if (!roundsLeft(state).includes(next)) return fail(`${next} has already been played.`);
+      const roundIndex = state.roundIndex + 1;
+      return ok({ ...base, rounds: moveRound(state.rounds, next, roundIndex), roundIndex }, `Moved to ${next}`);
+    }
+
+    case 'CHOOSE_ROUND': {
+      // Swap the current round for another one before its first player is called.
+      if (!roundUntouched(state)) return fail(`${currentRound(state)} has already started.`);
+      if (!roundsLeft(state).includes(action.round)) return fail(`${action.round} has already been played.`);
+      return ok({ ...state, rounds: moveRound(state.rounds, action.round, state.roundIndex) }, `Changed to ${action.round}`);
     }
 
     case 'REAUCTION_UNSOLD': {
@@ -365,7 +391,7 @@ export function applyAction(state, action) {
 }
 
 /** Actions that are recorded in the UNDO history. */
-export const UNDOABLE = new Set(['NEXT_PLAYER', 'START_BIDDING', 'BID', 'SOLD', 'SELL', 'UNSOLD', 'NEXT_ROUND', 'REAUCTION_UNSOLD']);
+export const UNDOABLE = new Set(['NEXT_PLAYER', 'START_BIDDING', 'BID', 'SOLD', 'SELL', 'UNSOLD', 'NEXT_ROUND', 'CHOOSE_ROUND', 'REAUCTION_UNSOLD']);
 
 /** Top numbers of the auction, or null before the first sale. Ties list everyone. */
 export function highlightsOf(state) {

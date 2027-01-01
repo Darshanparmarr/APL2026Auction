@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, CheckCircle2, Undo2, RotateCcw, Info, SkipForward, Flag, Crown, Minus, Plus, UserX, BookOpen, MonitorPlay, Radio, WifiOff, LogOut } from 'lucide-react';
 import {
-  basePriceOf, bidsOf, buyBlock, currentPlayer, currentRound, ladderFloor, nextBid, pendingInRound, rulesOf, roundPlayers, teamName, teamStats, titleOf,
+  basePriceOf, bidsOf, buyBlock, currentPlayer, currentRound, ladderFloor, lotOf, nextBid, pendingInRound, roundPlayers, roundUntouched, roundsLeft, rulesOf, teamName, teamStats, titleOf,
 } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { ConfirmDialog } from './Modal.jsx';
@@ -19,6 +19,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
   const [sale, setSale] = useState(null); // SOLD celebration
   const [flash, setFlash] = useState({ teamId: null, n: 0 }); // glow on the buying team's card
   const [banner, setBanner] = useState(null); // "Round 2" banner
+  const [nextPick, setNextPick] = useState(null); // round chosen to follow the current one
   const [rulesOpen, setRulesOpen] = useState(false);
 
   const player = currentPlayer(state);
@@ -30,6 +31,11 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
   const isLastRound = state.roundIndex >= state.rounds.length - 1;
   const live = player && player.status === 'pending';
   const roundDone = !live && pendingRound.length === 0;
+  // Before a round starts, and when one is finished, the auctioneer can choose among the rounds left.
+  const left = roundsLeft(state);
+  const next = left.includes(nextPick) ? nextPick : left[0];
+  const canSwap = !roundDone && roundUntouched(state);
+  const choices = roundDone ? left : canSwap ? [round, ...left] : [];
 
   const current = live && entry.playerId === player.id ? entry : { teamId: null, price: '' };
   const base = basePriceOf(state, player?.round || round);
@@ -99,7 +105,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
   };
 
   const many = state.teams.length > 10; // compact team buttons, so SOLD stays on screen
-  const lot = player ? state.players.findIndex((p) => p.id === player.id) + 1 : 0;
+  const lot = lotOf(state);
   const soldColor = player?.status === 'sold' ? teamColor(state, player.soldTo) : null;
   const hint = !live
     ? null
@@ -309,6 +315,13 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                 {pendingRound.length} player{pendingRound.length === 1 ? '' : 's'} left in {round}.
               </p>
             )}
+            {choices.length > 1 && (
+              <RoundChoice
+                state={state} rounds={choices} selected={roundDone ? next : round}
+                title={roundDone ? 'Which round is next?' : 'Which round now?'}
+                onSelect={(r) => (roundDone ? setNextPick(r) : r !== round && dispatch({ type: 'CHOOSE_ROUND', round: r }))}
+              />
+            )}
             </div>
 
             {/* Main button + UNDO. On phones, and with many teams, this bar sticks to the bottom of the screen. */}
@@ -319,7 +332,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                 ) : roundDone ? (
                   <BigButton
                     icon={isLastRound ? Flag : SkipForward}
-                    onClick={() => (isLastRound ? setConfirm('finish') : dispatch({ type: 'NEXT_ROUND' }))}
+                    onClick={() => (isLastRound ? setConfirm('finish') : dispatch({ type: 'NEXT_ROUND', round: next }))}
                   >
                     {isLastRound ? 'FINISH' : 'NEXT ROUND'}
                   </BigButton>
@@ -451,6 +464,31 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
       {sale && <SoldCelebration key={sale.key} sale={sale} onClose={() => setSale(null)} />}
       {rulesOpen && <RuleBookDialog rules={rulesOf(state)} onClose={() => setRulesOpen(false)} />}
       {banner && <RoundBanner text={banner} onDone={() => setBanner(null)} />}
+    </div>
+  );
+}
+
+function RoundChoice({ state, rounds, selected, title, onSelect }) {
+  return (
+    <div role="group" aria-label={title}>
+      <h3 className="font-display mb-2 text-lg font-bold">{title}</h3>
+      <div className="grid grid-cols-2 gap-2">
+        {rounds.map((r) => {
+          const on = r === selected;
+          const count = state.players.filter((p) => p.pool === r).length;
+          return (
+            <button
+              key={r}
+              onClick={() => onSelect(r)}
+              aria-pressed={on}
+              className={`min-h-14 rounded-xl border-2 px-3 py-1.5 text-left leading-tight transition ${on ? 'border-white bg-white text-navy2 shadow-lg' : 'border-white/15 bg-white/10 hover:bg-white/20'}`}
+            >
+              <span className="block font-semibold break-words">{r}</span>
+              <span className={`num block text-xs ${on ? 'text-muted' : 'text-white/65'}`}>{count} player{count === 1 ? '' : 's'} · base {pts(basePriceOf(state, r))}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

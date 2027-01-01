@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Crown, Radio, WifiOff, Trophy, Gavel, Users } from 'lucide-react';
-import { basePriceOf, currentPlayer, currentRound, pendingInRound, teamName, teamStats, titleOf } from '../lib/auction.js';
+import { basePriceOf, currentPlayer, currentRound, lotOf, pendingInRound, teamName, teamStats, titleOf } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { useCelebrations } from '../lib/celebrate.js';
 import { useLiveFeed } from '../lib/live.js';
@@ -34,7 +34,7 @@ export default function ViewerScreen() {
   const pv = live && preview && preview.playerId === player.id ? preview : null;
   const pvTeam = pv?.teamId ? state.teams.find((t) => t.id === pv.teamId) : null;
   const soldColor = player?.status === 'sold' ? teamColor(state, player.soldTo) : null;
-  const lot = player ? state.players.findIndex((p) => p.id === player.id) + 1 : 0;
+  const lot = lotOf(state);
 
   return (
     <div className="min-h-dvh pb-10">
