@@ -190,7 +190,7 @@ function TeamCard({ state, team, highlight }) {
       <div className="mt-3 grid grid-cols-3 gap-2 border-y border-line py-2.5 text-center">
         <Mini label="Purse" value={<AnimatedNumber value={st.purse} />} />
         <Mini label="Max bid" value={st.slots > 0 ? pts(st.maxBid) : '—'} accent />
-        <Mini label="Bought" value={`${st.bought.length}/${RULES.PLAYERS_TO_BUY}`} />
+        <Mini label="Bought" value={`${st.bought.length}/${st.toBuy}`} />
       </div>
       <ul className="mt-2 space-y-1">
         {st.bought.map((p) => (

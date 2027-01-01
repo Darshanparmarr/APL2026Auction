@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, Undo2, RotateCcw, Repeat, Crown, CheckCircle2, AlertTriangle, Trophy } from 'lucide-react';
-import { RULES, teamStats } from '../lib/auction.js';
+import { teamStats } from '../lib/auction.js';
 import { exportResults } from '../lib/excel.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { ConfirmDialog } from './Modal.jsx';
@@ -79,7 +79,7 @@ export default function ResultsScreen({ state, dispatch, undo, canUndo, onReset 
                 </div>
                 <div className={`mt-2 flex items-center gap-1.5 text-sm font-semibold ${complete ? 'text-win' : 'text-lose'}`}>
                   {complete ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
-                  {complete ? `Squad complete · ${RULES.SQUAD_SIZE}/${RULES.SQUAD_SIZE}` : `${st.slots} slot(s) empty`}
+                  {complete ? `Squad complete · ${st.toBuy + 1}/${st.toBuy + 1}` : `${st.slots} slot(s) empty`}
                 </div>
 
                 <ol className="mt-4 space-y-1">

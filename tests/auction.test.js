@@ -7,7 +7,8 @@ import * as XLSX from 'xlsx';
 import {
   applyAction, buyBlock, fixedSale, roundConflict, createAuction, nextBid, isValidBidAmount, teamStats, currentRound, pendingInRound, RULES,
 } from '../src/lib/auction.js';
-import { parseWorkbook, exportResults, normalizeRound } from '../src/lib/excel.js';
+import { parseWorkbook, exportResults, normalizeRound, buildTemplate } from '../src/lib/excel.js';
+import { applyUpload, checkSetup, defaultSetup, resizeTeams } from '../src/lib/setup.js';
 import { buildSampleWorkbook } from '../scripts/make-sample.js';
 
 let passed = 0;
@@ -351,6 +352,68 @@ test('fixed price is lowered only if the last team cannot keep its reserve', () 
   assert.equal(teamStats(s.state, T(s, 4)).maxBid, 500);
   assert.deepEqual(fixedSale(s.state, s.state.players[9]), { teamId: T(s, 4), price: 500 });
   s.ok('SELL', { teamId: T(s, 4), amount: 500 });
+});
+
+console.log('Admin setup: teams, rounds, template');
+// Fill the blank template like the admin would in Excel, then read it back.
+const fillTemplate = (teams, roundCount) => {
+  const wb = buildTemplate({ teams, roundCount });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets.Players, { defval: '' });
+  rows.forEach((r, i) => { r['Player Name'] = `Player ${i + 1}`; });
+  wb.Sheets.Players = XLSX.utils.json_to_sheet(rows);
+  return parseWorkbook(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+};
+const makeTeams = (n) => Array.from({ length: n }, (_, i) => ({ name: `Squad ${i + 1}`, mentor: `Boss ${i + 1}` }));
+
+test('blank template has one row per player and no players yet', () => {
+  const wb = buildTemplate({ teams: makeTeams(6), roundCount: 4 });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets.Players, { defval: '' });
+  assert.equal(rows.length, 24);
+  assert.equal(rows[0]['Auction Round'], 'Captain Round');
+  assert.equal(rows[23]['Auction Round'], 'Round 3');
+  const d = parseWorkbook(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+  assert.equal(d.players.length, 0);
+  assert.deepEqual(d.teams, makeTeams(6));
+});
+for (const [n, r] of [[2, 2], [6, 4], [12, 15]]) {
+  test(`${n} teams × ${r} rounds: template → upload → complete auction`, () => {
+    const teams = makeTeams(n);
+    const d = fillTemplate(teams, r);
+    assert.deepEqual(checkSetup({ ...d, roundCount: r }), { problems: [], warnings: [] });
+    const s = session({ ...d, roundCount: r });
+    assert.equal(teamStats(s.state, 't0').maxBid, 10000 - (r - 1) * 500);
+    for (let i = 0; i < r; i++) {
+      for (let j = 0; j < n; j++) { s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, j), amount: j === n - 1 ? fixedSale(s.state, s.state.players[i * n + j]).price : 500 }); }
+      s.ok('NEXT_ROUND');
+    }
+    assert.equal(s.state.phase, 'results');
+    for (const t of s.state.teams) assert.equal(teamStats(s.state, t.id).slots, 0);
+  });
+}
+test('setup problems are reported', () => {
+  const base = { teams: data.teams, players: data.players };
+  assert.deepEqual(checkSetup({ ...base, roundCount: 7 }), { problems: [], warnings: [] });
+  assert.match(checkSetup({ ...base, roundCount: 6 }).problems.join(), /Round 6/);
+  assert.match(checkSetup({ ...base, teams: data.teams.slice(0, 4), roundCount: 7 }).problems.join(), /more than 4 players/);
+  assert.match(checkSetup({ ...base, teams: makeTeams(6), roundCount: 7 }).warnings.join(), /fewer than 6 players/);
+  assert.match(checkSetup({ ...base, teams: resizeTeams(data.teams, 6), roundCount: 7 }).problems.join(), /needs a name/);
+});
+test('upload must match the chosen number of teams', () => {
+  const setup = defaultSetup(data);
+  assert.match(applyUpload(setup, fillTemplate(makeTeams(6), 7), 'x.xlsx').error, /6 teams/);
+  assert.match(applyUpload(setup, { teams: [], players: [], warnings: [] }, 'x.xlsx').error, /No players/);
+  const ok = applyUpload(setup, fillTemplate(makeTeams(5), 7), 'x.xlsx').setup;
+  assert.equal(ok.teams[0].name, 'Squad 1');
+  assert.equal(ok.players.length, 35);
+});
+test('players whose name starts with "Sr" are not mistaken for a header', () => {
+  const ws = XLSX.utils.aoa_to_sheet([['Player Name', 'Round'], ['Sridhar Rao', 1], ['Snoj', 1], ['Total Players', 2]]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Players');
+  assert.deepEqual(parseWorkbook(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })).players.map((p) => p.name), ['Sridhar Rao', 'Snoj']);
+});
+test('auctions saved before rounds were configurable still use 7 players', () => {
+  const { playersToBuy, ...old } = createAuction(data);
+  assert.equal(teamStats(old, 't0').slots, 7);
 });
 
 console.log(`\n${passed} tests passed${process.exitCode ? ', SOME FAILED' : ''}`);

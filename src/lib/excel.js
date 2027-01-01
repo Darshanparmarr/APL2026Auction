@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { RULES, ROUND_ORDER, teamStats } from './auction.js';
+import { roundNames, teamStats } from './auction.js';
 
 const clean = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const key = (v) => clean(v).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -94,7 +94,7 @@ export function parseWorkbook(arrayBuffer) {
         continue;
       }
       const name = r[cols.name];
-      if (!name || /^(total|sr|s\.?no)/i.test(name)) continue;
+      if (!name || /^(total\b.*|sr\.?\s*no\.?|s\.?\s*no\.?)$/i.test(name)) continue;
       const category = cols.category !== undefined ? r[cols.category] : '';
       const roundRaw = cols.round !== undefined ? r[cols.round] : '';
       const team = cols.team !== undefined ? r[cols.team] : '';
@@ -137,14 +137,32 @@ export function parseWorkbook(arrayBuffer) {
   }
 
   const noRound = unique.filter((p) => !p.round);
-  if (noRound.length) warnings.push(`${noRound.length} player(s) have no round — they will be auctioned in "Other Players" after Round 6.`);
+  if (noRound.length) warnings.push(`${noRound.length} player(s) have no round in the Excel file.`);
   noRound.forEach((p) => { p.round = 'Other Players'; });
-  const odd = [...new Set(unique.map((p) => p.round).filter((r) => r && r !== 'Other Players' && !ROUND_ORDER.includes(r)))];
-  if (odd.length) warnings.push(`Unknown round name(s): ${odd.join(', ')} — they will be auctioned after Round 6.`);
-  if (unique.length !== RULES.TOTAL_PLAYERS) warnings.push(`Found ${unique.length} auction players (expected ${RULES.TOTAL_PLAYERS}).`);
-  if (teamList.length !== RULES.TEAMS) warnings.push(`Found ${teamList.length} teams (expected ${RULES.TEAMS}). Please check team names below.`);
 
   return { teams: teamList, players: unique, warnings };
+}
+
+/**
+ * Blank player list for the admin's setup: one row per player needed (teams × rounds) with the round
+ * already filled in, plus the teams. parseWorkbook reads it back once the names are typed in.
+ */
+export function buildTemplate({ teams, roundCount }) {
+  const rows = roundNames(roundCount).flatMap((round) => teams.map(() => round)).map((round, i) => (
+    { 'Sr No': i + 1, 'Player Name': '', Category: '', 'Follow Up Name': '', 'Auction Round': round }
+  ));
+  const wb = XLSX.utils.book_new();
+  const players = sheet(rows);
+  players['!cols'] = [6, 32, 18, 28, 16].map((wch) => ({ wch }));
+  XLSX.utils.book_append_sheet(wb, players, 'Players');
+  const teamSheet = sheet(teams.map((t) => ({ 'Team Name': t.name, 'Retained Mentor': t.mentor })));
+  teamSheet['!cols'] = [{ wch: 32 }, { wch: 32 }];
+  XLSX.utils.book_append_sheet(wb, teamSheet, 'Teams');
+  return wb;
+}
+
+export function downloadTemplate(setup) {
+  XLSX.writeFile(buildTemplate(setup), `APL Player List - ${setup.teams.length} teams, ${setup.roundCount} rounds.xlsx`);
 }
 
 /** Build and download the final results workbook. */

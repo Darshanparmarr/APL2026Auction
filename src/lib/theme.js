@@ -1,7 +1,7 @@
 // Visual helpers: team colours and stable per-name variation for avatars.
 
 // Distinct team colours that read well on white and sit with the APL brand.
-export const TEAM_COLORS = ['#2563EB', '#EA580C', '#7C3AED', '#0E8AA8', '#D6336C', '#4D7C0F', '#B45309'];
+export const TEAM_COLORS = ['#2563EB', '#EA580C', '#7C3AED', '#0E8AA8', '#D6336C', '#4D7C0F', '#B45309', '#475569', '#BE123C', '#047857', '#A21CAF', '#854D0E'];
 
 export function teamColor(state, teamId) {
   const i = state.teams.findIndex((t) => t.id === teamId);

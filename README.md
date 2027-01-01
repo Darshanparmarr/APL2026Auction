@@ -13,17 +13,22 @@ For the auction day you can also run `npm run build` and then `npm run preview`.
 
 ## Auction workflow
 
-1. **IMPORT EXCEL** → check the preview (team names and mentors can be corrected there) → **START AUCTION**.
+1. Open `/admin` and log in. The setup screen starts with the built-in APL list. To run a different auction:
+   - set the **number of teams** (2–12) and **number of rounds** (2–15, including the Captain Round), and type the team and mentor names;
+   - click **Download template**: an Excel file with one row per player needed (teams × rounds), rounds and teams already filled in;
+   - fill in the players and click **Upload filled Excel**. The setup is saved in this browser.
+
+   Then **START AUCTION**. Teams and rounds cannot be changed while an auction is running.
 2. **NEXT PLAYER** → click the team that bought the player → set the **final price** with − / + (it starts at 500, moves only in the rule steps and stops at the team's max bid; there is no typing) → **SOLD** → confirm.
    There is no UNSOLD button: every player must be sold, and each team buys exactly one player per round. The last player of a round goes to the only team still allowed, at a fixed **1,000** (double the base price) — just press SOLD.
-3. When every player in the round is sold, click **NEXT ROUND**. After Round 6 click **FINISH AUCTION**.
+3. When every player in the round is sold, click **NEXT ROUND**. After the last round click **FINISH AUCTION**.
 4. On the results screen click **DOWNLOAD FINAL EXCEL**.
 
 **UNDO** reverses the last action (sale, next player, next round), including purse and squad changes. Clicking a team card when no player is on stage (or the ⓘ icon at any time) shows that team's squad.
 
 ## Rules enforced
 
-5 teams · 10,000 points each · 1 retained mentor + 7 purchased players · base price 500 ·
+Teams and rounds as set by the admin (default 5 teams, 7 rounds) · 10,000 points each · 1 retained mentor + 1 purchased player per round · base price 500 ·
 increments +100 (500–1,900), +250 (2,000–4,750), +500 (5,000+) ·
 Max bid = purse − (slots left after this purchase × 500) ·
 one player per round per team (teams that already bought in this round are greyed out).

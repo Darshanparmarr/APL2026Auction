@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, CheckCircle2, Undo2, RotateCcw, Info, SkipForward, Flag, Crown, Minus, Plus, Lock, BookOpen, Radio, WifiOff, LogOut } from 'lucide-react';
 import {
-  RULES, buyBlock, currentPlayer, fixedSale, currentRound, isValidBidAmount, nextBid, pendingInRound, roundPlayers, teamName, teamStats,
+  RULES, buyBlock, currentPlayer, fixedSale, currentRound, isValidBidAmount, nextBid, pendingInRound, playersToBuy, roundPlayers, teamName, teamStats,
 } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { ConfirmDialog } from './Modal.jsx';
@@ -48,7 +48,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
   const price = live ? (current.price !== '' ? Number(current.price) : RULES.BASE_PRICE) : 0;
 
   // Highest price allowed right now: the selected team's max bid, or (no team yet) the best max bid
-  // among teams that are allowed to buy this player. Never more than 10,000 − 6 × 500 = 7,000.
+  // among teams that are allowed to buy this player. Every team keeps 500 for each player it still has to buy.
   const eligibleMax = live
     ? Math.max(0, ...state.teams
         .filter((t) => !buyBlock(state, t.id, player))
@@ -403,7 +403,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                   <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-3 text-center">
                     <Mini label="Purse" value={<AnimatedNumber value={st.purse} />} />
                     <Mini label="Max bid" value={st.slots > 0 ? <AnimatedNumber value={st.maxBid} /> : '—'} accent />
-                    <Mini label="Bought" value={`${st.bought.length}/${RULES.PLAYERS_TO_BUY}`} />
+                    <Mini label="Bought" value={`${st.bought.length}/${st.toBuy}`} />
                   </div>
 
                   {(on || block || tooExpensive) && (
@@ -438,7 +438,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
       )}
       {teamInfo && <TeamDialog state={state} team={teamInfo} onClose={() => setTeamInfo(null)} />}
       {sale && <SoldCelebration key={sale.key} sale={sale} onClose={() => setSale(null)} />}
-      {rulesOpen && <RuleBookDialog onClose={() => setRulesOpen(false)} />}
+      {rulesOpen && <RuleBookDialog teamCount={state.teams.length} roundCount={playersToBuy(state)} onClose={() => setRulesOpen(false)} />}
       {banner && <RoundBanner text={banner} onDone={() => setBanner(null)} />}
     </div>
   );

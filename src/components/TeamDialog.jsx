@@ -1,5 +1,5 @@
 import { Crown } from 'lucide-react';
-import { RULES, teamStats } from '../lib/auction.js';
+import { teamStats } from '../lib/auction.js';
 import { Modal } from './Modal.jsx';
 import { PlayerAvatar, TeamBadge } from './Avatar.jsx';
 import { pts, teamColor } from '../lib/theme.js';
@@ -20,7 +20,7 @@ export default function TeamDialog({ state, team, onClose }) {
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Total spent" value={pts(st.spent)} />
         <Stat label="Purse left" value={pts(st.purse)} />
-        <Stat label="Slots left" value={`${st.slots} / ${RULES.PLAYERS_TO_BUY}`} />
+        <Stat label="Slots left" value={`${st.slots} / ${st.toBuy}`} />
         <Stat label="Max bid now" value={st.slots > 0 ? pts(st.maxBid) : '—'} accent />
       </div>
 

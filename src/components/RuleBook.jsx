@@ -3,14 +3,11 @@ import { RULES } from '../lib/auction.js';
 import { pts } from '../lib/theme.js';
 import { Modal } from './Modal.jsx';
 
-const SLOTS_AFTER_FIRST = RULES.PLAYERS_TO_BUY - 1;
-const FIRST_MAX = RULES.PURSE - SLOTS_AFTER_FIRST * RULES.BASE_PRICE;
-
-const RULES_LIST = [
+const rulesList = (teamCount, roundCount) => [
   {
     icon: Users,
     title: 'Teams',
-    text: <>{RULES.TEAMS} teams. Each team gets <b>1 mentor free</b> and buys <b>{RULES.PLAYERS_TO_BUY} players</b> = <b>{RULES.SQUAD_SIZE} in the squad</b>.</>,
+    text: <>{teamCount} teams. Each team gets <b>1 mentor free</b> and buys <b>{roundCount} players</b> = <b>{roundCount + 1} in the squad</b>.</>,
   },
   {
     icon: Wallet,
@@ -36,12 +33,12 @@ const RULES_LIST = [
   {
     icon: ShieldAlert,
     title: 'Max bid',
-    text: <>A team must keep {pts(RULES.BASE_PRICE)} for every player it still has to buy. So the first player can cost at most <b>{pts(FIRST_MAX)}</b>.</>,
+    text: <>A team must keep {pts(RULES.BASE_PRICE)} for every player it still has to buy. So the first player can cost at most <b>{pts(RULES.PURSE - (roundCount - 1) * RULES.BASE_PRICE)}</b>.</>,
   },
   {
     icon: ListOrdered,
     title: 'Rounds',
-    text: <>Captain Round, then Round 1 to 6. Each team buys <b>exactly 1 player in every round</b>. No player goes unsold.</>,
+    text: <>Captain Round, then Round 1{roundCount > 2 && ` to ${roundCount - 1}`}. Each team buys <b>exactly 1 player in every round</b>. No player goes unsold.</>,
   },
   {
     icon: UserCheck,
@@ -51,14 +48,14 @@ const RULES_LIST = [
   {
     icon: Trophy,
     title: 'End',
-    text: <>After all rounds every team has {RULES.SQUAD_SIZE} players. The final squads can be downloaded as Excel.</>,
+    text: <>After all rounds every team has {roundCount + 1} players. The final squads can be downloaded as Excel.</>,
   },
 ];
 
-export function RuleList({ compact = false }) {
+export function RuleList({ teamCount, roundCount, compact = false }) {
   return (
     <ol className={`grid gap-3 ${compact ? '' : 'sm:grid-cols-2'}`}>
-      {RULES_LIST.map(({ icon: Icon, title, text }, i) => (
+      {rulesList(teamCount, roundCount).map(({ icon: Icon, title, text }, i) => (
         <li key={title} className="flex gap-3 rounded-2xl bg-paper p-4">
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-navy text-white">
             <Icon size={22} />
@@ -75,10 +72,10 @@ export function RuleList({ compact = false }) {
   );
 }
 
-export default function RuleBookDialog({ onClose }) {
+export default function RuleBookDialog({ teamCount, roundCount, onClose }) {
   return (
     <Modal title="APL Rule Book" onClose={onClose} wide>
-      <RuleList />
+      <RuleList teamCount={teamCount} roundCount={roundCount} />
     </Modal>
   );
 }

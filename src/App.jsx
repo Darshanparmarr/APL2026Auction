@@ -110,7 +110,7 @@ export default function App({ creds = null, onLogout }) {
           onCancel={() => setAskReset(false)}
           onConfirm={reset}
         >
-          This deletes all imported data, every sale and the saved progress. This cannot be undone.
+          This deletes every sale and the saved progress. Teams, rounds and the player list are kept. This cannot be undone.
         </ConfirmDialog>
       )}
     </div>

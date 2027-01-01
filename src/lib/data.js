@@ -1,9 +1,8 @@
-// The auction data is built into the website: sample/Sample APL Data 2026.xlsx.
-// To change players or teams: edit that Excel file, save it, then push / redeploy.
+// Default auction data, built into the website: sample/Sample APL Data 2026.xlsx.
+// The admin can change teams and rounds and upload another list on the setup screen (see setup.js).
 import { useEffect, useState } from 'react';
 import dataUrl from '../../sample/Sample APL Data 2026.xlsx?url';
 import { parseWorkbook } from './excel.js';
-import { ROUND_ORDER } from './auction.js';
 
 let cache = null;
 
@@ -28,9 +27,4 @@ export function useAuctionData() {
     return () => { alive = false; };
   }, []);
   return result;
-}
-
-/** Rounds in auction order, followed by any extra rounds found in the data. */
-export function roundsOf(players) {
-  return [...ROUND_ORDER, ...new Set(players.map((p) => p.round).filter((r) => r && !ROUND_ORDER.includes(r)))];
 }

@@ -1,24 +1,19 @@
 // Pure auction logic. No React here, so it can be tested with plain Node.
 
 export const RULES = {
-  TEAMS: 5,
   PURSE: 10000,
-  PLAYERS_TO_BUY: 7,
-  SQUAD_SIZE: 8,
-  TOTAL_PLAYERS: 35,
+  PLAYERS_TO_BUY: 7, // default; the admin sets the real number (one player per round) on the setup screen
   BASE_PRICE: 500,
   LAST_PLAYER_PRICE: 1000, // last player of a round: only one team can buy, fixed at double base price
 };
 
-export const ROUND_ORDER = [
-  'Captain Round',
-  'Round 1',
-  'Round 2',
-  'Round 3',
-  'Round 4',
-  'Round 5',
-  'Round 6',
-];
+/** Names of `count` rounds: Captain Round, Round 1, Round 2 … */
+export const roundNames = (count) => ['Captain Round', ...Array.from({ length: count - 1 }, (_, i) => `Round ${i + 1}`)];
+
+export const ROUND_ORDER = roundNames(RULES.PLAYERS_TO_BUY);
+
+/** Players every team buys in this auction (auctions saved before this was configurable use the default). */
+export const playersToBuy = (state) => state.playersToBuy ?? RULES.PLAYERS_TO_BUY;
 
 export const UNSOLD_ROUND = 'Unsold Round';
 
@@ -41,9 +36,10 @@ export function teamStats(state, teamId) {
   const bought = state.players.filter((p) => p.status === 'sold' && p.soldTo === teamId);
   const spent = bought.reduce((s, p) => s + p.price, 0);
   const purse = RULES.PURSE - spent;
-  const slots = RULES.PLAYERS_TO_BUY - bought.length;
+  const toBuy = playersToBuy(state);
+  const slots = toBuy - bought.length;
   const maxBid = slots > 0 ? purse - (slots - 1) * RULES.BASE_PRICE : 0;
-  return { bought, spent, purse, slots, maxBid };
+  return { bought, spent, purse, toBuy, slots, maxBid };
 }
 
 const catKey = (c) => String(c || '').trim().toLowerCase();
@@ -66,7 +62,7 @@ export function buyBlock(state, teamId, player) {
   const team = state.teams.find((t) => t.id === teamId);
   if (!team || !player) return null;
   if (teamStats(state, teamId).slots <= 0)
-    return { label: 'SQUAD FULL', message: `${team.name} squad is full (${RULES.PLAYERS_TO_BUY} players bought).` };
+    return { label: 'SQUAD FULL', message: `${team.name} squad is full (${playersToBuy(state)} players bought).` };
   const r = roundConflict(state, teamId, player);
   if (r) return { label: `HAS ${player.round.toUpperCase()}: ${r.name}`, message: `${team.name} already bought a player in ${player.round} (${r.name}).` };
   return null;
@@ -104,6 +100,7 @@ export function initialState() {
     teams: [],
     players: [],
     rounds: [...ROUND_ORDER],
+    playersToBuy: RULES.PLAYERS_TO_BUY,
     roundIndex: 0,
     currentPlayerId: null,
     bidding: false,
@@ -114,14 +111,15 @@ export function initialState() {
 }
 
 /** Build the auction state from imported data. */
-export function createAuction({ teams, players }) {
-  const rounds = [...ROUND_ORDER];
+export function createAuction({ teams, players, roundCount = RULES.PLAYERS_TO_BUY }) {
+  const rounds = roundNames(roundCount);
   // Any unusual round names from the file are added at the end so no player is lost.
   for (const p of players) if (p.round && !rounds.includes(p.round)) rounds.push(p.round);
   return {
     ...initialState(),
     phase: 'auction',
     rounds,
+    playersToBuy: roundCount,
     teams: teams.map((t, i) => ({ id: `t${i}`, name: t.name, mentor: t.mentor || '' })),
     players: players.map((p, i) => ({
       id: `p${i}`,
@@ -186,7 +184,7 @@ export function applyAction(state, action) {
       if (!state.selectedTeamId) return fail('Select a team card first.');
       const team = state.teams.find((t) => t.id === state.selectedTeamId);
       const stats = teamStats(state, team.id);
-      if (stats.slots <= 0) return fail(`${team.name} has already bought ${RULES.PLAYERS_TO_BUY} players.`);
+      if (stats.slots <= 0) return fail(`${team.name} has already bought ${stats.toBuy} players.`);
       const block = buyBlock(state, team.id, player);
       if (block) return fail(block.message);
       if (state.bid && state.bid.teamId === team.id)
