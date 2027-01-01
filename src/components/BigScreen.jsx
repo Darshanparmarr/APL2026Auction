@@ -40,10 +40,10 @@ export default function BigScreen() {
       <main className="flex min-h-0 flex-1 flex-col gap-4 p-4 lg:p-6">
         {results ? <div className="flex flex-1 flex-col justify-center"><Highlights state={state} /></div> : <Stage state={state} preview={feed.preview} />}
         <div
-          className="grid shrink-0 grid-cols-2 gap-3 lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]"
-          style={{ '--cols': n > 6 ? Math.ceil(n / 2) : n }}
+          className={`grid shrink-0 grid-cols-2 ${n > 12 ? 'gap-2' : 'gap-3'} lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]`}
+          style={{ '--cols': n > 30 ? 10 : n > 12 ? Math.ceil(n / 3) : n > 6 ? Math.ceil(n / 2) : n }}
         >
-          {state.teams.map((t) => <TeamTile key={t.id} state={state} team={t} compact={n > 6} active={!results && feed.preview?.teamId === t.id} />)}
+          {state.teams.map((t) => <TeamTile key={t.id} state={state} team={t} compact={n > 6} tiny={n > 12} active={!results && feed.preview?.teamId === t.id} />)}
         </div>
       </main>
 
@@ -93,19 +93,19 @@ function Stage({ state, preview }) {
   );
 }
 
-function TeamTile({ state, team, compact, active }) {
+function TeamTile({ state, team, compact, tiny, active }) {
   const st = teamStats(state, team.id);
   const color = teamColor(state, team.id);
   return (
     <div className="card overflow-hidden" style={active ? { outline: `5px solid ${color}` } : undefined}>
       <div className="h-2" style={{ background: color }} />
-      <div className={compact ? 'px-3 py-2' : 'p-4'}>
+      <div className={tiny ? 'px-2 py-1' : compact ? 'px-3 py-2' : 'p-4'}>
         <div className="flex items-center gap-2">
-          <TeamBadge name={team.name} color={color} size={compact ? 30 : 40} />
-          <div className="font-display flex-1 truncate text-xl font-bold" style={{ color }}>{team.name}</div>
+          {!tiny && <TeamBadge name={team.name} color={color} size={compact ? 30 : 40} />}
+          <div className={`font-display flex-1 truncate font-bold ${tiny ? 'text-base leading-tight' : 'text-xl'}`} style={{ color }}>{team.name}</div>
         </div>
         <div className="mt-1 flex items-end justify-between gap-2">
-          <div className={`font-display num leading-none font-extrabold text-navy2 ${compact ? 'text-3xl' : 'text-4xl'}`}><AnimatedNumber value={st.purse} /></div>
+          <div className={`font-display num leading-none font-extrabold text-navy2 ${tiny ? 'text-2xl' : compact ? 'text-3xl' : 'text-4xl'}`}><AnimatedNumber value={st.purse} /></div>
           <div className="num text-lg font-semibold text-muted">{st.bought.length}/{st.toBuy}</div>
         </div>
       </div>

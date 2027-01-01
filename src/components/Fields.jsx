@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 
-export function Stepper({ label, value, shown = value, limits: [min, max], note, onChange }) {
+/** − / + counter. With `typed`, the number can also be typed. */
+export function Stepper({ typed = false, label, value, shown = value, limits: [min, max], note, onChange }) {
   const button = 'grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-navy text-white hover:bg-navy2 disabled:opacity-30';
   return (
     <div role="group" aria-label={label} className="flex items-center justify-between gap-3 rounded-2xl bg-paper p-4">
@@ -10,10 +12,32 @@ export function Stepper({ label, value, shown = value, limits: [min, max], note,
       </div>
       <div className="flex items-center gap-2">
         <button className={button} disabled={value <= min} onClick={() => onChange(value - 1)} aria-label={`Fewer: ${label}`}><Minus size={22} /></button>
-        <output className="font-display num w-12 text-center text-3xl font-extrabold text-navy2">{shown}</output>
+        {typed
+          ? <TypedNumber key={value} label={label} value={value} min={min} max={max} onChange={onChange} />
+          : <output className="font-display num w-12 text-center text-3xl font-extrabold text-navy2">{shown}</output>}
         <button className={button} disabled={value >= max} onClick={() => onChange(value + 1)} aria-label={`More: ${label}`}><Plus size={22} /></button>
       </div>
     </div>
+  );
+}
+
+/** Takes effect on Enter or when leaving the field, and stays within min and max. */
+function TypedNumber({ label, value, min, max, onChange }) {
+  const [draft, setDraft] = useState(String(value));
+  const commit = () => {
+    const n = draft ? Math.min(max, Math.max(min, Number(draft))) : value;
+    setDraft(String(n));
+    if (n !== value) onChange(n);
+  };
+  return (
+    <input
+      aria-label={label} inputMode="numeric" maxLength={3} value={draft}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setDraft(e.target.value.replace(/\D/g, ''))}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && commit()}
+      className="font-display num h-12 w-16 rounded-xl border-2 border-line bg-white text-center text-3xl font-extrabold text-navy2 outline-none focus:border-blue"
+    />
   );
 }
 

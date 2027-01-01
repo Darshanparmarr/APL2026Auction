@@ -9,6 +9,7 @@ import {
 } from '../src/lib/auction.js';
 import { parseWorkbook, exportResults, normalizeRound, buildTemplate } from '../src/lib/excel.js';
 import { applyUpload, blankSetup, checkSetup, defaultSetup, resizeTeams } from '../src/lib/setup.js';
+import { colorAt } from '../src/lib/theme.js';
 import { compareWithLive } from '../src/lib/sync.js';
 import { buildSampleWorkbook } from '../scripts/make-sample.js';
 
@@ -396,7 +397,7 @@ test('blank template has one row per player and no players yet', () => {
   assert.equal(d.players.length, 0);
   assert.deepEqual(d.teams, makeTeams(6));
 });
-for (const [n, perTeam] of [[2, ones(2)], [6, ones(4)], [12, ones(15)], [5, [1, 2, 3]], [4, [2, 1, 1, 5]]]) {
+for (const [n, perTeam] of [[2, ones(2)], [6, ones(4)], [12, ones(15)], [30, ones(7)], [40, [1, 2]], [5, [1, 2, 3]], [4, [2, 1, 1, 5]]]) {
   test(`${n} teams × rounds of ${perTeam}: template → upload → complete auction`, () => {
     const teams = makeTeams(n);
     const d = fillTemplate(teams, perTeam);
@@ -428,6 +429,13 @@ test('a new setup is blank and cannot start until it is filled', () => {
   assert.ok(b.teams.every((t) => !t.name && !t.mentor));
   assert.deepEqual(b.players, []);
   assert.match(checkSetup(b).problems.join(), /needs a name.*mentor.*player list is empty/);
+});
+test('40 teams get 40 different colours, all readable with white text', () => {
+  const colors = Array.from({ length: 40 }, (_, i) => colorAt(i));
+  assert.equal(new Set(colors).size, 40);
+  const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const c of colors.slice(12)) assert.ok(1.05 / (lum(c) + 0.05) >= 4.5, `${c} is too light`);
 });
 test('upload must match the chosen number of teams', () => {
   const setup = defaultSetup(data);

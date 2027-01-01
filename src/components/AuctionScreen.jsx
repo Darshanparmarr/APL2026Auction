@@ -98,6 +98,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
     setConfirm(null);
   };
 
+  const many = state.teams.length > 10; // compact team buttons, so SOLD stays on screen
   const lot = player ? state.players.findIndex((p) => p.id === player.id) + 1 : 0;
   const soldColor = player?.status === 'sold' ? teamColor(state, player.soldTo) : null;
   const hint = !live
@@ -249,7 +250,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                   <div className="mb-2 flex items-baseline justify-between short:mb-1">
                     <h3 className="font-display text-lg font-bold short:text-base">Bought by</h3>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 short:gap-1.5">
+                  <div className={`grid ${many ? 'grid-cols-3 gap-1.5' : 'grid-cols-2 gap-2 short:gap-1.5'}`}>
                     {state.teams.map((t) => {
                       const block = buyBlock(state, t.id, player);
                       const on = current.teamId === t.id;
@@ -259,15 +260,16 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                           key={t.id}
                           onClick={() => selectTeam(t)}
                           aria-pressed={on}
-                          title={block ? block.message : undefined}
-                          className={`flex min-h-14 items-center gap-2 rounded-xl border-2 px-2 py-1.5 short:min-h-12 short:py-1 text-left transition ${
+                          title={block ? block.message : t.name}
+                          style={many ? { borderLeft: `6px solid ${color}` } : undefined}
+                          className={`flex items-center gap-2 rounded-xl border-2 text-left transition ${many ? 'min-h-11 px-1.5 py-0.5' : 'min-h-14 px-2 py-1.5 short:min-h-12 short:py-1'} ${
                             on ? 'border-white bg-white text-navy2 shadow-lg' : block ? 'border-transparent bg-white/5 opacity-40' : 'border-white/15 bg-white/10 hover:bg-white/20'
                           }`}
                         >
-                          <TeamBadge name={t.name} color={color} size={30} />
+                          {!many && <TeamBadge name={t.name} color={color} size={30} />}
                           <span className="flex-1 leading-tight">
-                            <span className="block text-[0.95rem] font-semibold">{t.name}</span>
-                            <span className={`num block text-xs ${on ? 'text-muted' : 'text-white/65'}`}>
+                            <span className={`block font-semibold ${many ? 'line-clamp-2 text-sm leading-tight break-words' : 'text-[0.95rem]'}`}>{t.name}</span>
+                            <span className={`num block text-xs ${many ? 'truncate' : ''} ${on ? 'text-muted' : 'text-white/65'}`}>
                               {block ? block.label : `max ${pts(teamStats(state, t.id).maxBid)}`}
                             </span>
                           </span>
@@ -277,7 +279,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                   </div>
                 </div>
 
-                <div>
+                <div className={many ? 'order-first' : undefined}>
                   <h3 className="font-display mb-2 text-lg font-bold short:mb-1 short:text-base">Final price</h3>
                   <div className="flex items-stretch gap-2">
                     <button onClick={() => stepPrice(-1)} disabled={!canLower} className="grid w-16 place-items-center rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30" aria-label="Lower price">
@@ -309,8 +311,8 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
             )}
             </div>
 
-            {/* Main button + UNDO. On phones this bar sticks to the bottom of the screen. */}
-            <div className="sticky bottom-0 rounded-b-[1.25rem] border-t border-white/10 bg-navy2/95 p-4 backdrop-blur sm:px-5 lg:static lg:bg-transparent short:pt-3 short:pb-3">
+            {/* Main button + UNDO. On phones, and with many teams, this bar sticks to the bottom of the screen. */}
+            <div className={`sticky bottom-0 rounded-b-[1.25rem] border-t border-white/10 bg-navy2/95 p-4 backdrop-blur sm:px-5 short:pt-3 short:pb-3 ${many ? '' : 'lg:static lg:bg-transparent'}`}>
               <div className="flex gap-2">
                 {live ? (
                   <BigButton onClick={() => setConfirm('sold')} disabled={!canSell} icon={CheckCircle2}>SOLD</BigButton>

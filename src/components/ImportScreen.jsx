@@ -10,7 +10,7 @@ import Logo from './Logo.jsx';
 import { ConfirmDialog } from './Modal.jsx';
 import PlayerEditor from './PlayerEditor.jsx';
 import { RuleList } from './RuleBook.jsx';
-import { pts, TEAM_COLORS } from '../lib/theme.js';
+import { colorAt, pts } from '../lib/theme.js';
 
 /** Admin setup: teams, rounds and player list. Starts blank; the original APL list can be loaded. */
 export default function ImportScreen({ onStart, live, onResume }) {
@@ -135,7 +135,7 @@ export default function ImportScreen({ onStart, live, onResume }) {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Stepper
-                label="Number of teams" value={setup.teamCount} limits={LIMITS.teams}
+                typed label="Number of teams" value={setup.teamCount} limits={LIMITS.teams}
                 onChange={(n) => change({ teamCount: n, teams: resizeTeams(setup.teams, n) })}
               />
               <Stepper
@@ -148,7 +148,7 @@ export default function ImportScreen({ onStart, live, onResume }) {
             <div className="mt-5 grid gap-3 md:grid-cols-2">
               {setup.teams.slice(0, setup.teamCount).map((t, i) => (
                 <div key={i} className="flex items-center gap-3 rounded-2xl bg-paper p-3">
-                  <TeamBadge name={t.name || `${i + 1}`} color={TEAM_COLORS[i % TEAM_COLORS.length]} size={42} />
+                  <TeamBadge name={t.name || `${i + 1}`} color={colorAt(i)} size={42} />
                   <div className="grid flex-1 gap-2 sm:grid-cols-2">
                     <Field label={`Team ${i + 1} name`} value={t.name} onChange={(name) => editTeam(i, { name })} />
                     <Field label="Retained mentor" value={t.mentor} onChange={(mentor) => editTeam(i, { mentor })} />
