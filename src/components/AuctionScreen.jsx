@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, CheckCircle2, Undo2, RotateCcw, Info, SkipForward, Flag, Crown, Minus, Plus, Lock, BookOpen, Radio, WifiOff, LogOut } from 'lucide-react';
+import { ChevronRight, CheckCircle2, Undo2, RotateCcw, Info, SkipForward, Flag, Crown, Minus, Plus, UserX, BookOpen, Radio, WifiOff, LogOut } from 'lucide-react';
 import {
-  RULES, buyBlock, currentPlayer, fixedSale, currentRound, isValidBidAmount, nextBid, pendingInRound, playersToBuy, roundPlayers, teamName, teamStats,
+  basePriceOf, buyBlock, currentPlayer, currentRound, ladderFloor, nextBid, pendingInRound, rulesOf, roundPlayers, teamName, teamStats,
 } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { ConfirmDialog } from './Modal.jsx';
@@ -12,15 +12,15 @@ import { PlayerAvatar, TeamBadge, CricketBall } from './Avatar.jsx';
 import { AnimatedNumber, RoundBanner, SoldCelebration } from './Effects.jsx';
 
 /** Previous valid price on the bid ladder (never below base price). */
-function prevBid(amount) {
-  let a = RULES.BASE_PRICE;
-  let prev = RULES.BASE_PRICE;
+function prevBid(amount, base) {
+  let a = base;
+  let prev = base;
   while (a < amount) { prev = a; a = nextBid(a); }
   return prev;
 }
 
 export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset, onPreview, liveStatus = 'off', onLogout }) {
-  const [confirm, setConfirm] = useState(null); // 'sold' | 'finish'
+  const [confirm, setConfirm] = useState(null); // 'sold' | 'unsold' | 'finish'
   const [teamInfo, setTeamInfo] = useState(null);
   // Quick-sale entry for the player on stage. Ignored once a different player is on stage.
   const [entry, setEntry] = useState({ playerId: null, teamId: null, price: '' });
@@ -34,42 +34,41 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
   const pendingRound = pendingInRound(state);
   const roundList = roundPlayers(state);
   const sold = state.players.filter((p) => p.status === 'sold').length;
+  const unsold = state.players.filter((p) => p.status === 'unsold').length;
   const isLastRound = state.roundIndex >= state.rounds.length - 1;
   const live = player && player.status === 'pending';
   const roundDone = !live && pendingRound.length === 0;
 
-  const typed = live && entry.playerId === player.id ? entry : { teamId: null, price: '' };
-  // Last player of a round: only one team may still buy, so it is sold to that team at a fixed price (1,000).
-  const fixed = live ? fixedSale(state, player) : null;
-  const current = fixed ? { teamId: fixed.teamId, price: String(fixed.price) } : typed;
+  const current = live && entry.playerId === player.id ? entry : { teamId: null, price: '' };
+  const base = basePriceOf(state, player?.round || round);
   const team = state.teams.find((t) => t.id === current.teamId) || null;
   const teamSt = team ? teamStats(state, team.id) : null;
   // The price is never typed: it starts at the base price and moves only along the bid steps.
-  const price = live ? (current.price !== '' ? Number(current.price) : RULES.BASE_PRICE) : 0;
+  const price = live ? (current.price !== '' ? Number(current.price) : base) : 0;
 
   // Highest price allowed right now: the selected team's max bid, or (no team yet) the best max bid
-  // among teams that are allowed to buy this player. Every team keeps 500 for each player it still has to buy.
+  // among teams that are allowed to buy this player. Every team keeps the base price of each player it still has to buy.
   const eligibleMax = live
     ? Math.max(0, ...state.teams
         .filter((t) => !buyBlock(state, t.id, player))
         .map((t) => teamStats(state, t.id).maxBid))
     : 0;
   const maxAllowed = teamSt ? teamSt.maxBid : eligibleMax;
-  const ladderFloor = (x) => (x < RULES.BASE_PRICE ? 0 : isValidBidAmount(x) ? x : prevBid(x));
-  const topPrice = ladderFloor(maxAllowed); // highest valid ladder price within the limit
+  const topPrice = ladderFloor(maxAllowed, base); // highest valid ladder price within the limit
 
   let priceError = '';
-  if (live && !fixed) {
-    if (teamSt && price > teamSt.maxBid) priceError = `${team.name} can pay at most ${pts(teamSt.maxBid)}`;
+  if (live) {
+    if (!eligibleMax) priceError = 'No team can buy this player. Mark UNSOLD.';
+    else if (teamSt && price > teamSt.maxBid) priceError = `${team.name} can pay at most ${pts(teamSt.maxBid)}`;
     else if (!teamSt && price > eligibleMax) priceError = `No team can pay more than ${pts(eligibleMax)}`;
   }
   const canSell = live && team && price > 0 && !priceError;
-  const canRaise = live && !fixed && topPrice > 0 && nextBid(price) <= topPrice;
-  const canLower = live && !fixed && price > RULES.BASE_PRICE;
+  const canRaise = live && topPrice > 0 && nextBid(price) <= topPrice;
+  const canLower = live && price > base;
 
   const stepPrice = (dir) => {
     // Next / previous price on the bid steps, never above the highest allowed price.
-    const next = dir > 0 ? Math.min(nextBid(price), topPrice || nextBid(price)) : prevBid(price);
+    const next = dir > 0 ? Math.min(nextBid(price), topPrice || nextBid(price)) : prevBid(price, base);
     setEntry({ ...current, playerId: player.id, price: String(next) });
   };
 
@@ -89,9 +88,9 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
 
   const selectTeam = (t) => {
     // A blocked team can't be selected; the rejected SELL shows the reason (squad full / same round).
-    if (buyBlock(state, t.id, player)) return dispatch({ type: 'SELL', teamId: t.id, amount: RULES.BASE_PRICE });
+    if (buyBlock(state, t.id, player)) return dispatch({ type: 'SELL', teamId: t.id, amount: base });
     // Keep the price, but bring it down to this team's limit if it is higher.
-    const limit = ladderFloor(teamStats(state, t.id).maxBid);
+    const limit = ladderFloor(teamStats(state, t.id).maxBid, base) || base;
     setEntry({ ...current, playerId: player.id, teamId: t.id, price: String(Math.min(price, limit)) });
   };
   const onTeamCardClick = (t) => (live ? selectTeam(t) : setTeamInfo(t));
@@ -110,11 +109,9 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
   const soldColor = player?.status === 'sold' ? teamColor(state, player.soldTo) : null;
   const hint = !live
     ? null
-    : fixed
-      ? <>Last player of the round goes to <b>{team.name}</b> at a fixed <b>{pts(fixed.price)}</b>.</>
-      : !team ? 'Pick the team that bought this player.'
-        : priceError ? null
-          : <>Set the price with <b>−</b> / <b>+</b>, then press <b>SOLD</b>.</>;
+    : !team ? 'Pick the team that bought this player, or mark UNSOLD.'
+      : priceError ? null
+        : <>Set the price with <b>−</b> / <b>+</b>, then press <b>SOLD</b>.</>;
 
   return (
     <div className="min-h-dvh pb-10">
@@ -146,6 +143,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
               </div>
             </div>
             <Stat label="Sold" value={`${sold}/${state.players.length}`} />
+            {unsold > 0 && <Stat label="Unsold" value={unsold} />}
             <Stat label="Left in round" value={pendingRound.length} />
           </div>
 
@@ -201,7 +199,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
 
                 {/* Info strip */}
                 <div className="grid gap-3 @lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.2fr)]">
-                  <Tile label="Base price" value={pts(RULES.BASE_PRICE)} />
+                  <Tile label="Base price" value={pts(base)} />
                   <Tile label="Follow-up" value={player.followUp || '—'} />
                   {player.status === 'sold' ? (
                     <div className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-white" style={{ background: soldColor }}>
@@ -220,7 +218,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                       style={{ background: team ? teamColor(state, team.id) : '#263A80' }}
                     >
                       <span className="leading-tight">
-                        <span className="block text-xs font-bold tracking-widest opacity-85">{fixed ? 'FIXED PRICE' : 'CURRENT PRICE'}</span>
+                        <span className="block text-xs font-bold tracking-widest opacity-85">CURRENT PRICE</span>
                         <span className="font-display block text-lg font-bold">{team ? team.name : 'Pick a team'}</span>
                       </span>
                       <span className="font-display num text-4xl font-extrabold">{pts(price)}</span>
@@ -236,7 +234,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                 <h2 className="font-display mt-5 text-5xl font-extrabold text-navy2 sm:text-6xl">{round}</h2>
                 <p className="mt-3 max-w-md text-lg text-muted">
                   {roundDone
-                    ? isLastRound ? 'Every player has been auctioned. Finish the auction to see the final squads.' : `All ${roundList.length} players in this round are sold.`
+                    ? isLastRound ? 'Every player has been auctioned. Finish the auction to see the final squads.' : `All ${roundList.length} players in this round are done.`
                     : `${pendingRound.length} player${pendingRound.length === 1 ? '' : 's'} waiting. Bring the next one on stage.`}
                 </p>
               </div>
@@ -251,7 +249,6 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                 <div>
                   <div className="mb-2 flex items-baseline justify-between short:mb-1">
                     <h3 className="font-display text-lg font-bold short:text-base">Bought by</h3>
-                    {fixed && <span className="flex items-center gap-1 text-sm text-white/70"><Lock size={14} /> Only one team left</span>}
                   </div>
                   <div className="grid grid-cols-2 gap-2 short:gap-1.5">
                     {state.teams.map((t) => {
@@ -283,29 +280,23 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
 
                 <div>
                   <h3 className="font-display mb-2 text-lg font-bold short:mb-1 short:text-base">Final price</h3>
-                  {fixed ? (
-                    <div className="flex items-center justify-center gap-3 rounded-2xl bg-white/10 py-2 font-display text-5xl font-extrabold short:py-1 short:text-4xl">
-                      <Lock size={26} className="text-white/60" /> {pts(fixed.price)}
-                    </div>
-                  ) : (
-                    <div className="flex items-stretch gap-2">
-                      <button onClick={() => stepPrice(-1)} disabled={!canLower} className="grid w-16 place-items-center rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30" aria-label="Lower price">
-                        <Minus size={28} />
-                      </button>
-                      <output
-                        id="final-price"
-                        aria-label="Final price"
-                        className="font-display num flex min-h-16 flex-1 items-center justify-center rounded-xl bg-white text-5xl short:min-h-13 short:text-4xl font-extrabold text-navy2"
-                      >
-                        {pts(price)}
-                      </output>
-                      <button onClick={() => stepPrice(1)} disabled={!canRaise} className="grid w-16 place-items-center rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30" aria-label="Raise price">
-                        <Plus size={28} />
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex items-stretch gap-2">
+                    <button onClick={() => stepPrice(-1)} disabled={!canLower} className="grid w-16 place-items-center rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30" aria-label="Lower price">
+                      <Minus size={28} />
+                    </button>
+                    <output
+                      id="final-price"
+                      aria-label="Final price"
+                      className="font-display num flex min-h-16 flex-1 items-center justify-center rounded-xl bg-white text-5xl short:min-h-13 short:text-4xl font-extrabold text-navy2"
+                    >
+                      {pts(price)}
+                    </output>
+                    <button onClick={() => stepPrice(1)} disabled={!canRaise} className="grid w-16 place-items-center rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30" aria-label="Raise price">
+                      <Plus size={28} />
+                    </button>
+                  </div>
                   <p className={`mt-1.5 min-h-5 text-center text-sm short:mt-1 short:text-xs ${priceError ? 'font-semibold text-[#FFB4B4]' : 'text-white/65'}`}>
-                    {priceError || (fixed ? 'Fixed: double the base price' : `Steps follow the rules · highest allowed ${pts(topPrice)}`)}
+                    {priceError || `Steps follow the rules · highest allowed ${pts(topPrice)}`}
                   </p>
                 </div>
               </>
@@ -313,7 +304,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
               <p className="text-white/75">{isLastRound ? 'All rounds are complete.' : `${round} is complete.`}</p>
             ) : (
               <p className="text-white/75">
-                {player?.status === 'sold' ? `${player.name} is sold. ` : ''}
+                {player ? `${player.name} is ${player.status}. ` : ''}
                 {pendingRound.length} player{pendingRound.length === 1 ? '' : 's'} left in {round}.
               </p>
             )}
@@ -334,12 +325,20 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                 ) : (
                   <BigButton icon={ChevronRight} onClick={() => dispatch({ type: 'NEXT_PLAYER' })}>NEXT PLAYER</BigButton>
                 )}
+                {live && (
+                  <button
+                    onClick={() => setConfirm('unsold')}
+                    className="flex w-22 shrink-0 flex-col items-center justify-center rounded-2xl border-2 border-white/25 font-display text-base font-bold hover:bg-white/10"
+                  >
+                    <UserX size={24} /> UNSOLD
+                  </button>
+                )}
                 <button
                   onClick={undo}
                   disabled={!canUndo}
                   aria-label="UNDO"
                   title="Undo the last action"
-                  className="flex w-24 shrink-0 flex-col items-center justify-center rounded-2xl border-2 border-white/25 font-display text-base font-bold hover:bg-white/10 disabled:opacity-30"
+                  className="flex w-20 shrink-0 flex-col items-center justify-center rounded-2xl border-2 border-white/25 font-display text-base font-bold hover:bg-white/10 disabled:opacity-30"
                 >
                   <Undo2 size={24} /> UNDO
                 </button>
@@ -426,6 +425,16 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
           Sell <b>{player.name}</b> to <b style={{ color: teamColor(state, team.id) }}>{team.name}</b> for <b>{pts(price)}</b> points?
         </ConfirmDialog>
       )}
+      {confirm === 'unsold' && live && (
+        <ConfirmDialog
+          title="Mark unsold?"
+          confirmText="YES, UNSOLD"
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => { dispatch({ type: 'UNSOLD' }); setConfirm(null); }}
+        >
+          No team buys <b>{player.name}</b>. Unsold players can be auctioned again after the last round.
+        </ConfirmDialog>
+      )}
       {confirm === 'finish' && (
         <ConfirmDialog
           title="Finish auction?"
@@ -434,11 +443,12 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
           onConfirm={() => { dispatch({ type: 'NEXT_ROUND' }); setConfirm(null); }}
         >
           All rounds are complete. Show the final squads?
+          {unsold > 0 && <> You can auction the <b>{unsold} unsold</b> player{unsold === 1 ? '' : 's'} again from there.</>}
         </ConfirmDialog>
       )}
       {teamInfo && <TeamDialog state={state} team={teamInfo} onClose={() => setTeamInfo(null)} />}
       {sale && <SoldCelebration key={sale.key} sale={sale} onClose={() => setSale(null)} />}
-      {rulesOpen && <RuleBookDialog teamCount={state.teams.length} roundCount={playersToBuy(state)} onClose={() => setRulesOpen(false)} />}
+      {rulesOpen && <RuleBookDialog rules={rulesOf(state)} onClose={() => setRulesOpen(false)} />}
       {banner && <RoundBanner text={banner} onDone={() => setBanner(null)} />}
     </div>
   );

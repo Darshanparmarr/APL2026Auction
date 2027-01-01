@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { roundNames, teamStats } from './auction.js';
+import { roundNames, sum, teamStats } from './auction.js';
 
 const clean = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const key = (v) => clean(v).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -144,11 +144,11 @@ export function parseWorkbook(arrayBuffer) {
 }
 
 /**
- * Blank player list for the admin's setup: one row per player needed (teams × rounds) with the round
+ * Blank player list for the admin's setup: one row per player needed in every round, with the round
  * already filled in, plus the teams. parseWorkbook reads it back once the names are typed in.
  */
-export function buildTemplate({ teams, roundCount }) {
-  const rows = roundNames(roundCount).flatMap((round) => teams.map(() => round)).map((round, i) => (
+export function buildTemplate({ teams, perTeam }) {
+  const rows = roundNames(perTeam.length).flatMap((round, i) => Array(teams.length * perTeam[i]).fill(round)).map((round, i) => (
     { 'Sr No': i + 1, 'Player Name': '', Category: '', 'Follow Up Name': '', 'Auction Round': round }
   ));
   const wb = XLSX.utils.book_new();
@@ -162,7 +162,7 @@ export function buildTemplate({ teams, roundCount }) {
 }
 
 export function downloadTemplate(setup) {
-  XLSX.writeFile(buildTemplate(setup), `APL Player List - ${setup.teams.length} teams, ${setup.roundCount} rounds.xlsx`);
+  XLSX.writeFile(buildTemplate(setup), `APL Player List - ${setup.teams.length} teams, ${setup.perTeam.length} rounds, ${setup.teams.length * sum(setup.perTeam)} players.xlsx`);
 }
 
 /** Build and download the final results workbook. */

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as XLSX from 'xlsx';
 import {
-  applyAction, buyBlock, fixedSale, roundConflict, createAuction, nextBid, isValidBidAmount, teamStats, currentRound, pendingInRound, RULES,
+  applyAction, basePriceOf, buyBlock, roundConflict, createAuction, nextBid, isValidBidAmount, teamStats, currentRound, pendingInRound, RULES,
 } from '../src/lib/auction.js';
 import { parseWorkbook, exportResults, normalizeRound, buildTemplate } from '../src/lib/excel.js';
 import { applyUpload, checkSetup, defaultSetup, resizeTeams } from '../src/lib/setup.js';
@@ -321,43 +321,56 @@ test('same category in several rounds never blocks teams (real-data layout)', ()
   for (const t of s.state.teams) assert.equal(teamStats(s.state, t.id).bought.length, 7);
 });
 
-console.log('Last player of a round: fixed double base price');
-test('last player goes to the only remaining team at 1000', () => {
+console.log('Unsold, wallet and base prices');
+test('the last team in a round pays any valid price, from base price up', () => {
   const s = session(data);
-  for (let i = 0; i < 4; i++) {
-    s.ok('NEXT_PLAYER');
-    assert.equal(fixedSale(s.state, s.state.players[i]), null); // more than one team can still buy
-    s.ok('SELL', { teamId: T(s, i), amount: 700 });
-  }
+  for (let i = 0; i < 4; i++) { s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, i), amount: 700 }); }
   s.ok('NEXT_PLAYER');
-  const last = s.state.players[4];
-  assert.deepEqual(fixedSale(s.state, last), { teamId: T(s, 4), price: 1000 });
-  assert.match(s.do('SELL', { teamId: T(s, 4), amount: 500 }), /fixed price is 1000/);
-  assert.match(s.do('SELL', { teamId: T(s, 4), amount: 1500 }), /fixed price is 1000/);
-  assert.match(s.do('SELL', { teamId: T(s, 0), amount: 1000 }), /already bought a player in Captain Round/);
-  s.ok('SELL', { teamId: T(s, 4), amount: 1000 });
-  assert.equal(teamStats(s.state, T(s, 4)).purse, 9000);
-  s.undo();
-  assert.equal(teamStats(s.state, T(s, 4)).purse, 10000);
-});
-test('fixed price is lowered only if the last team cannot keep its reserve', () => {
-  const s = session(data);
-  // Team 4 spends big in the Captain Round, others buy cheaply.
-  s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, 4), amount: 7000 }); // purse 3000, max bid 500
-  for (let i = 0; i < 3; i++) { s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, i), amount: 500 }); }
-  s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, 3), amount: 1000 }); // last of round
-  s.ok('NEXT_ROUND');
-  for (let i = 0; i < 4; i++) { s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, i), amount: 500 }); }
-  s.ok('NEXT_PLAYER');
-  assert.equal(teamStats(s.state, T(s, 4)).maxBid, 500);
-  assert.deepEqual(fixedSale(s.state, s.state.players[9]), { teamId: T(s, 4), price: 500 });
+  assert.match(s.do('SELL', { teamId: T(s, 0), amount: 500 }), /already bought/);
   s.ok('SELL', { teamId: T(s, 4), amount: 500 });
+});
+test('unsold player keeps every purse, can be undone and is re-auctioned at his own base price', () => {
+  const s = session({ teams: data.teams.slice(0, 2), players: ['Captain Round', 'Captain Round', 'Round 1', 'Round 1'].map((round, i) => ({ name: `P${i}`, round })), perTeam: [1, 1], purse: 3000, basePrices: [1000, 200] });
+  s.ok('NEXT_PLAYER'); s.ok('UNSOLD');
+  assert.equal(s.state.players[0].status, 'unsold');
+  s.undo(); assert.equal(s.state.players[0].status, 'pending');
+  s.ok('UNSOLD');
+  s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: 't0', amount: 1000 }); s.ok('NEXT_ROUND');
+  s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: 't0', amount: 200 });
+  s.ok('NEXT_PLAYER');
+  assert.equal(teamStats(s.state, 't1').maxBid, 2000); // keeps 1000 for its open Captain Round slot
+  assert.match(s.do('SELL', { teamId: 't1', amount: 2250 }), /at most 2000/);
+  s.ok('SELL', { teamId: 't1', amount: 200 }); s.ok('NEXT_ROUND');
+  assert.equal(s.state.phase, 'results');
+  s.ok('REAUCTION_UNSOLD'); s.ok('NEXT_PLAYER');
+  assert.match(s.do('SELL', { teamId: 't1', amount: 500 }), /below base price 1000/);
+  s.ok('SELL', { teamId: 't1', amount: 1000 }); s.ok('NEXT_ROUND');
+  assert.equal(teamStats(s.state, 't1').slots, 0);
+  assert.equal(teamStats(s.state, 't1').purse, 1800);
+});
+test('wallet and base price per round are used for bids', () => {
+  const s = session({ ...data, purse: 20000, basePrices: [2000, 1000, 500, 500, 500, 500, 500] });
+  s.ok('NEXT_PLAYER');
+  assert.equal(teamStats(s.state, 't0').maxBid, 20000 - 1000 - 5 * 500);
+  assert.match(s.do('SELL', { teamId: 't0', amount: 1900 }), /below base price 2000/);
+  s.ok('SELL', { teamId: 't0', amount: 2250 });
+  assert.equal(teamStats(s.state, 't0').purse, 17750);
+  assert.equal(basePriceOf(s.state, 'Round 1'), 1000);
+  assert.ok(isValidBidAmount(1050, 950) && !isValidBidAmount(1000, 950));
+});
+test('setup rejects a wallet that cannot cover the squad, or an empty price', () => {
+  const check = (x) => checkSetup({ teams: data.teams, players: data.players, perTeam: Array(7).fill(1), ...x }).problems.join();
+  assert.equal(check({}), '');
+  assert.match(check({ purse: 3400 }), /at least 3,500/);
+  assert.match(check({ purse: 0 }), /wallet must be/);
+  assert.match(check({ basePrices: [500, 0, 500, 500, 500, 500, 500] }), /needs a base price/);
 });
 
 console.log('Admin setup: teams, rounds, template');
 // Fill the blank template like the admin would in Excel, then read it back.
-const fillTemplate = (teams, roundCount) => {
-  const wb = buildTemplate({ teams, roundCount });
+const ones = (n) => Array(n).fill(1);
+const fillTemplate = (teams, perTeam) => {
+  const wb = buildTemplate({ teams, perTeam });
   const rows = XLSX.utils.sheet_to_json(wb.Sheets.Players, { defval: '' });
   rows.forEach((r, i) => { r['Player Name'] = `Player ${i + 1}`; });
   wb.Sheets.Players = XLSX.utils.json_to_sheet(rows);
@@ -366,7 +379,7 @@ const fillTemplate = (teams, roundCount) => {
 const makeTeams = (n) => Array.from({ length: n }, (_, i) => ({ name: `Squad ${i + 1}`, mentor: `Boss ${i + 1}` }));
 
 test('blank template has one row per player and no players yet', () => {
-  const wb = buildTemplate({ teams: makeTeams(6), roundCount: 4 });
+  const wb = buildTemplate({ teams: makeTeams(6), perTeam: ones(4) });
   const rows = XLSX.utils.sheet_to_json(wb.Sheets.Players, { defval: '' });
   assert.equal(rows.length, 24);
   assert.equal(rows[0]['Auction Round'], 'Captain Round');
@@ -375,15 +388,18 @@ test('blank template has one row per player and no players yet', () => {
   assert.equal(d.players.length, 0);
   assert.deepEqual(d.teams, makeTeams(6));
 });
-for (const [n, r] of [[2, 2], [6, 4], [12, 15]]) {
-  test(`${n} teams × ${r} rounds: template → upload → complete auction`, () => {
+for (const [n, perTeam] of [[2, ones(2)], [6, ones(4)], [12, ones(15)], [5, [1, 2, 3]], [4, [2, 1, 1, 5]]]) {
+  test(`${n} teams × rounds of ${perTeam}: template → upload → complete auction`, () => {
     const teams = makeTeams(n);
-    const d = fillTemplate(teams, r);
-    assert.deepEqual(checkSetup({ ...d, roundCount: r }), { problems: [], warnings: [] });
-    const s = session({ ...d, roundCount: r });
-    assert.equal(teamStats(s.state, 't0').maxBid, 10000 - (r - 1) * 500);
-    for (let i = 0; i < r; i++) {
-      for (let j = 0; j < n; j++) { s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, j), amount: j === n - 1 ? fixedSale(s.state, s.state.players[i * n + j]).price : 500 }); }
+    const d = fillTemplate(teams, perTeam);
+    assert.deepEqual(checkSetup({ ...d, perTeam }), { problems: [], warnings: [] });
+    const s = session({ ...d, perTeam });
+    assert.equal(teamStats(s.state, 't0').maxBid, 10000 - (perTeam.reduce((x, y) => x + y) - 1) * 500);
+    for (const k of perTeam) {
+      for (let j = 0; j < n * k; j++) {
+        s.ok('NEXT_PLAYER');
+        s.ok('SELL', { teamId: T(s, j % n), amount: 500 });
+      }
       s.ok('NEXT_ROUND');
     }
     assert.equal(s.state.phase, 'results');
@@ -392,17 +408,17 @@ for (const [n, r] of [[2, 2], [6, 4], [12, 15]]) {
 }
 test('setup problems are reported', () => {
   const base = { teams: data.teams, players: data.players };
-  assert.deepEqual(checkSetup({ ...base, roundCount: 7 }), { problems: [], warnings: [] });
-  assert.match(checkSetup({ ...base, roundCount: 6 }).problems.join(), /Round 6/);
-  assert.match(checkSetup({ ...base, teams: data.teams.slice(0, 4), roundCount: 7 }).problems.join(), /more than 4 players/);
-  assert.match(checkSetup({ ...base, teams: makeTeams(6), roundCount: 7 }).warnings.join(), /fewer than 6 players/);
-  assert.match(checkSetup({ ...base, teams: resizeTeams(data.teams, 6), roundCount: 7 }).problems.join(), /needs a name/);
+  assert.deepEqual(checkSetup({ ...base, perTeam: ones(7) }), { problems: [], warnings: [] });
+  assert.match(checkSetup({ ...base, perTeam: ones(6) }).problems.join(), /Round 6/);
+  assert.match(checkSetup({ ...base, teams: data.teams.slice(0, 4), perTeam: ones(7) }).problems.join(), /Too many players.*Round 1 \(5 of 4\)/);
+  assert.match(checkSetup({ ...base, teams: makeTeams(6), perTeam: ones(7) }).warnings.join(), /Not enough players.*Round 1 \(5 of 6\)/);
+  assert.match(checkSetup({ ...base, teams: resizeTeams(data.teams, 6), perTeam: ones(7) }).problems.join(), /needs a name/);
 });
 test('upload must match the chosen number of teams', () => {
   const setup = defaultSetup(data);
-  assert.match(applyUpload(setup, fillTemplate(makeTeams(6), 7), 'x.xlsx').error, /6 teams/);
+  assert.match(applyUpload(setup, fillTemplate(makeTeams(6), ones(7)), 'x.xlsx').error, /6 teams/);
   assert.match(applyUpload(setup, { teams: [], players: [], warnings: [] }, 'x.xlsx').error, /No players/);
-  const ok = applyUpload(setup, fillTemplate(makeTeams(5), 7), 'x.xlsx').setup;
+  const ok = applyUpload(setup, fillTemplate(makeTeams(5), ones(7)), 'x.xlsx').setup;
   assert.equal(ok.teams[0].name, 'Squad 1');
   assert.equal(ok.players.length, 35);
 });
@@ -412,8 +428,24 @@ test('players whose name starts with "Sr" are not mistaken for a header', () => 
   assert.deepEqual(parseWorkbook(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })).players.map((p) => p.name), ['Sridhar Rao', 'Snoj']);
 });
 test('auctions saved before rounds were configurable still use 7 players', () => {
-  const { playersToBuy, ...old } = createAuction(data);
+  const { perTeam, purse, basePrices, ...old } = createAuction(data);
   assert.equal(teamStats(old, 't0').slots, 7);
+  assert.equal(teamStats(old, 't0').maxBid, 7000);
+  assert.equal(teamStats({ ...old, playersToBuy: 4 }, 't0').slots, 4);
+});
+test('a team can buy exactly its share of a round', () => {
+  const s = session({ ...fillTemplate(makeTeams(3), [1, 2]), perTeam: [1, 2] });
+  for (let i = 0; i < 3; i++) { s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, i), amount: i === 2 ? 1000 : 500 }); }
+  s.ok('NEXT_ROUND');
+  s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: 't0', amount: 500 });
+  s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: 't0', amount: 500 });
+  s.ok('NEXT_PLAYER');
+  assert.match(s.do('SELL', { teamId: 't0', amount: 500 }), /full/);
+  const t = session({ ...fillTemplate(makeTeams(3), [2, 1]), perTeam: [2, 1] });
+  t.ok('NEXT_PLAYER'); t.ok('SELL', { teamId: 't0', amount: 500 });
+  t.ok('NEXT_PLAYER'); t.ok('SELL', { teamId: 't0', amount: 500 });
+  t.ok('NEXT_PLAYER');
+  assert.match(t.do('SELL', { teamId: 't0', amount: 500 }), /already bought 2 players in Captain Round \(Player 1, Player 2\)/);
 });
 
 console.log(`\n${passed} tests passed${process.exitCode ? ', SOME FAILED' : ''}`);

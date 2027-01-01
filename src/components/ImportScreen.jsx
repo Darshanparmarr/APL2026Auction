@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Play, AlertTriangle, CheckCircle2, BookOpen, Download, Upload, Minus, Plus, RotateCcw } from 'lucide-react';
 import { useAuctionData } from '../lib/data.js';
-import { roundNames } from '../lib/auction.js';
+import { roundNames, sum } from '../lib/auction.js';
 import { downloadTemplate, parseWorkbook } from '../lib/excel.js';
 import { LIMITS, applyUpload, checkSetup, defaultSetup, loadSetup, resizeTeams, saveSetup, teamNameProblems } from '../lib/setup.js';
 import { PlayerAvatar, TeamBadge } from './Avatar.jsx';
@@ -23,14 +23,21 @@ export default function ImportScreen({ onStart }) {
   const setup = edited || (data && defaultSetup(data));
   const players = setup?.players || data?.players || [];
   const teams = setup ? setup.teams.slice(0, setup.teamCount).map((t) => ({ name: t.name.trim(), mentor: t.mentor.trim() })) : [];
-  const rounds = setup ? roundNames(setup.roundCount) : [];
+  const rounds = setup ? roundNames(setup.perTeam.length) : [];
   const ready = setup && data;
-  const { problems, warnings } = ready ? checkSetup({ teams, players, roundCount: setup.roundCount }) : { problems: [], warnings: [] };
+  const { problems, warnings } = ready ? checkSetup({ teams, players, perTeam: setup.perTeam, purse: Number(setup.purse), basePrices: setup.basePrices.map(Number) }) : { problems: [], warnings: [] };
+  const squad = setup ? sum(setup.perTeam) : 0; // players each team buys
   const nameProblems = teamNameProblems(teams);
   const shownRounds = [...rounds, ...new Set(players.map((p) => p.round).filter((r) => !rounds.includes(r)))];
   const fileWarnings = (setup?.players ? setup.warnings : data?.warnings) || [];
 
+  const rules = setup && { teamCount: teams.length, perTeam: setup.perTeam, purse: Number(setup.purse), basePrices: setup.basePrices.map(Number) };
+  const sameBase = setup?.basePrices.every((b) => b === setup.basePrices[0]);
   const change = (patch) => { setUploadError(''); setEdited({ ...setup, ...patch }); };
+  const setPerTeam = (i, n) => change({ perTeam: setup.perTeam.map((x, j) => (j === i ? n : x)) });
+  const setRoundCount = (n) => change(n > rounds.length
+    ? { perTeam: [...setup.perTeam, 1], basePrices: [...setup.basePrices, setup.basePrices.at(-1)] }
+    : { perTeam: setup.perTeam.slice(0, n), basePrices: setup.basePrices.slice(0, n) });
   const editTeam = (i, patch) => change({ teams: setup.teams.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
 
   const upload = async (e) => {
@@ -87,9 +94,9 @@ export default function ImportScreen({ onStart }) {
                 onChange={(n) => change({ teamCount: n, teams: resizeTeams(setup.teams, n) })}
               />
               <Stepper
-                label="Number of rounds" value={setup.roundCount} limits={LIMITS.rounds}
+                label="Number of rounds" value={rounds.length} limits={[LIMITS.rounds[0], rounds.length + LIMITS.squad - squad]}
                 note={`${rounds[0]} + Round 1${rounds.length > 2 ? ` to ${rounds.length - 1}` : ''}`}
-                onChange={(n) => change({ roundCount: n })}
+                onChange={setRoundCount}
               />
             </div>
 
@@ -107,14 +114,51 @@ export default function ImportScreen({ onStart }) {
           </section>
 
           <section className="card animate-rise p-5 sm:p-6">
+            <h2 className="font-display text-2xl font-bold text-navy2">Wallet, base price and players</h2>
+            <p className="mt-1 text-muted">
+              Every team buys the same number in a round, so players are added {teams.length} at a time.
+              Each team buys <b className="text-navy">{squad} players</b> in total (at most {LIMITS.squad}).
+            </p>
+            <div className="mt-4 grid gap-3 rounded-2xl bg-paper p-4 sm:grid-cols-2">
+              <NumberField label="Wallet of every team (points)" value={setup.purse} onChange={(purse) => change({ purse })} />
+              <NumberField
+                label="Base price for all rounds" value={sameBase ? setup.basePrices[0] : ''} placeholder={sameBase ? '' : 'Different in each round'}
+                onChange={(b) => change({ basePrices: setup.basePrices.map(() => b) })}
+              />
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {rounds.map((r, i) => (
+                <div key={r} className="rounded-2xl bg-paper pb-4">
+                <Stepper
+                  label={r} value={setup.perTeam[i]} shown={setup.perTeam[i] * teams.length}
+                  limits={[1, setup.perTeam[i] + LIMITS.squad - squad]}
+                  note={`${setup.perTeam[i]} per team`}
+                  onChange={(n) => setPerTeam(i, n)}
+                />
+                <div className="px-4">
+                  <NumberField label={`${r} base price`} value={setup.basePrices[i]} onChange={(b) => change({ basePrices: setup.basePrices.map((x, j) => (j === i ? b : x)) })} />
+                </div>
+                </div>
+              ))}
+            </div>
+            <button
+              disabled={squad >= LIMITS.squad}
+              onClick={() => setRoundCount(rounds.length + 1)}
+              className="font-display mt-4 flex min-h-12 items-center gap-2 rounded-xl border-2 border-line px-5 text-lg font-bold text-navy hover:bg-paper disabled:opacity-40"
+            >
+              <Plus size={22} /> Add round
+            </button>
+          </section>
+
+          <section className="card animate-rise p-5 sm:p-6">
             <h2 className="font-display text-2xl font-bold text-navy2">Player list</h2>
             <p className="mt-1 text-muted">
-              Download the template for {teams.length} teams and {rounds.length} rounds, fill in the {teams.length * rounds.length} players, then upload it here.
+              Download the template for {teams.length} teams and {rounds.length} rounds, fill in the {teams.length * squad} players, then upload it here.
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <button
                 disabled={nameProblems.length > 0}
-                onClick={() => downloadTemplate({ teams, roundCount: setup.roundCount })}
+                onClick={() => downloadTemplate({ teams, perTeam: setup.perTeam })}
                 className="font-display flex min-h-12 items-center gap-2 rounded-xl bg-navy px-5 text-lg font-bold text-white hover:bg-navy2 disabled:opacity-40"
               >
                 <Download size={22} /> Download template
@@ -143,7 +187,7 @@ export default function ImportScreen({ onStart }) {
 
           <PlayersByRound players={players} rounds={shownRounds} />
 
-          <RuleBookSection teamCount={teams.length} roundCount={setup.roundCount} />
+          <RuleBookSection rules={rules} />
 
           <div className="sticky bottom-0 -mx-4 flex flex-col items-center gap-2 border-t border-line bg-white/90 px-4 py-4 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
             {problems.map((p) => (
@@ -154,7 +198,7 @@ export default function ImportScreen({ onStart }) {
             ))}
             <button
               disabled={problems.length > 0}
-              onClick={() => onStart({ teams, players, roundCount: setup.roundCount })}
+              onClick={() => onStart({ teams, players, perTeam: rules.perTeam, purse: rules.purse, basePrices: rules.basePrices })}
               className="font-display flex min-h-16 w-full max-w-md items-center justify-center gap-3 rounded-2xl bg-gradient-to-b from-[#FF9A3D] to-orange text-3xl font-extrabold tracking-wide text-white shadow-[0_12px_30px_rgba(245,130,31,0.35)] transition hover:brightness-105 disabled:opacity-40"
             >
               <Play size={30} /> START AUCTION
@@ -171,14 +215,14 @@ export default function ImportScreen({ onStart }) {
           onCancel={() => setAskRestore(false)}
           onConfirm={() => { setEdited(null); setUploadError(''); setAskRestore(false); }}
         >
-          Your team names, round count and uploaded players are replaced by the original APL list.
+          Your team names, rounds, prices and uploaded players are replaced by the original APL list.
         </ConfirmDialog>
       )}
     </div>
   );
 }
 
-function Stepper({ label, value, limits: [min, max], note, onChange }) {
+function Stepper({ label, value, shown = value, limits: [min, max], note, onChange }) {
   const button = 'grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-navy text-white hover:bg-navy2 disabled:opacity-30';
   return (
     <div role="group" aria-label={label} className="flex items-center justify-between gap-3 rounded-2xl bg-paper p-4">
@@ -188,20 +232,30 @@ function Stepper({ label, value, limits: [min, max], note, onChange }) {
       </div>
       <div className="flex items-center gap-2">
         <button className={button} disabled={value <= min} onClick={() => onChange(value - 1)} aria-label={`Fewer: ${label}`}><Minus size={22} /></button>
-        <output className="font-display num w-12 text-center text-3xl font-extrabold text-navy2">{value}</output>
+        <output className="font-display num w-12 text-center text-3xl font-extrabold text-navy2">{shown}</output>
         <button className={button} disabled={value >= max} onClick={() => onChange(value + 1)} aria-label={`More: ${label}`}><Plus size={22} /></button>
       </div>
     </div>
   );
 }
 
-function Field({ label, value, onChange }) {
+/** Whole number, digits only. Empty while the admin is typing. */
+function NumberField({ value, onChange, ...props }) {
+  return (
+    <Field
+      {...props} inputMode="numeric" value={String(value)} maxLength={7}
+      onChange={(text) => { const digits = text.replace(/\D/g, ''); onChange(digits && Number(digits)); }}
+    />
+  );
+}
+
+function Field({ label, onChange, ...input }) {
   return (
     <label className="block text-xs font-semibold text-muted">
       {label}
       <input
-        value={value}
         maxLength={40}
+        {...input}
         onChange={(e) => onChange(e.target.value)}
         className="mt-0.5 min-h-11 w-full rounded-xl border-2 border-line bg-white px-3 text-base font-semibold text-navy2 outline-none focus:border-blue"
       />
@@ -241,14 +295,14 @@ function PlayersByRound({ players, rounds }) {
   );
 }
 
-function RuleBookSection({ teamCount, roundCount }) {
+function RuleBookSection({ rules }) {
   return (
     <section className="card animate-rise p-5 sm:p-6">
       <h2 className="font-display mb-1 flex items-center gap-2 text-2xl font-bold text-navy2">
         <BookOpen size={26} className="text-orange" /> Rule Book
       </h2>
       <p className="mb-4 text-muted">The website follows these rules automatically.</p>
-      <RuleList teamCount={teamCount} roundCount={roundCount} />
+      <RuleList rules={rules} />
     </section>
   );
 }

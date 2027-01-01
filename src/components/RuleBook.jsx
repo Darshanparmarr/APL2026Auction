@@ -1,31 +1,43 @@
-import { Users, Wallet, UserCheck, Gavel, TrendingUp, ShieldAlert, ListOrdered, Trophy } from 'lucide-react';
-import { RULES } from '../lib/auction.js';
+import { Users, Wallet, UserX, Gavel, TrendingUp, ShieldAlert, ListOrdered, Trophy } from 'lucide-react';
+import { roundNames, sum } from '../lib/auction.js';
 import { pts } from '../lib/theme.js';
 import { Modal } from './Modal.jsx';
 
-const rulesList = (teamCount, roundCount) => [
+/** "exactly 1 player in every round", or the rounds listed when they differ. */
+function roundShare(perTeam) {
+  const players = (n) => `${n} player${n === 1 ? '' : 's'}`;
+  if (perTeam.every((n) => n === perTeam[0])) return `exactly ${players(perTeam[0])} in every round`;
+  return roundNames(perTeam.length).map((r, i) => `${perTeam[i]} in ${r}`).join(', ');
+}
+
+function baseText(basePrices) {
+  if (basePrices.every((b) => b === basePrices[0])) return <>Every player starts at <b>{pts(basePrices[0])}</b> points.</>;
+  return <>Players start at: <b>{roundNames(basePrices.length).map((r, i) => `${r} ${pts(basePrices[i])}`).join(', ')}</b>.</>;
+}
+
+const rulesList = ({ teamCount, perTeam, purse, basePrices }, toBuy = sum(perTeam)) => [
   {
     icon: Users,
     title: 'Teams',
-    text: <>{teamCount} teams. Each team gets <b>1 mentor free</b> and buys <b>{roundCount} players</b> = <b>{roundCount + 1} in the squad</b>.</>,
+    text: <>{teamCount} teams. Each team gets <b>1 mentor free</b> and buys <b>{toBuy} players</b> = <b>{toBuy + 1} in the squad</b>.</>,
   },
   {
     icon: Wallet,
     title: 'Purse',
-    text: <>Every team has <b>{pts(RULES.PURSE)} points</b>. A team can never spend more than that.</>,
+    text: <>Every team has <b>{pts(purse)} points</b>. A team can never spend more than that.</>,
   },
   {
     icon: Gavel,
     title: 'Base price',
-    text: <>Every player starts at <b>{pts(RULES.BASE_PRICE)}</b> points.</>,
+    text: baseText(basePrices),
   },
   {
     icon: TrendingUp,
     title: 'Bid steps',
     text: (
       <span className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-        <span>{pts(RULES.BASE_PRICE)} – 1,900</span><b>+100</b>
-        <span>2,000 – 4,750</span><b>+250</b>
+        <span>Below 2,000</span><b>+100</b>
+        <span>2,000 to below 5,000</span><b>+250</b>
         <span>5,000 and above</span><b>+500</b>
       </span>
     ),
@@ -33,29 +45,29 @@ const rulesList = (teamCount, roundCount) => [
   {
     icon: ShieldAlert,
     title: 'Max bid',
-    text: <>A team must keep {pts(RULES.BASE_PRICE)} for every player it still has to buy. So the first player can cost at most <b>{pts(RULES.PURSE - (roundCount - 1) * RULES.BASE_PRICE)}</b>.</>,
+    text: <>A team must keep the base price of every player it still has to buy. So its first player can cost at most <b>{pts(Math.max(0, purse - sum(perTeam.map((n, i) => n * basePrices[i])) + basePrices[0]))}</b>.</>,
   },
   {
     icon: ListOrdered,
     title: 'Rounds',
-    text: <>Captain Round, then Round 1{roundCount > 2 && ` to ${roundCount - 1}`}. Each team buys <b>exactly 1 player in every round</b>. No player goes unsold.</>,
+    text: <>Captain Round, then Round 1{perTeam.length > 2 && ` to ${perTeam.length - 1}`}. Each team buys <b>{roundShare(perTeam)}</b>.</>,
   },
   {
-    icon: UserCheck,
-    title: 'Last player of a round',
-    text: <>Only one team is left, so there is no bidding: that team gets him for <b>{pts(RULES.LAST_PLAYER_PRICE)}</b> (double the base price).</>,
+    icon: UserX,
+    title: 'Unsold players',
+    text: <>A player nobody buys is marked <b>unsold</b>. After the last round, unsold players can be auctioned again for teams with open slots.</>,
   },
   {
     icon: Trophy,
     title: 'End',
-    text: <>After all rounds every team has {roundCount + 1} players. The final squads can be downloaded as Excel.</>,
+    text: <>A complete squad has {toBuy + 1} members. The final squads can be downloaded as Excel.</>,
   },
 ];
 
-export function RuleList({ teamCount, roundCount, compact = false }) {
+export function RuleList({ rules, compact = false }) {
   return (
     <ol className={`grid gap-3 ${compact ? '' : 'sm:grid-cols-2'}`}>
-      {rulesList(teamCount, roundCount).map(({ icon: Icon, title, text }, i) => (
+      {rulesList(rules).map(({ icon: Icon, title, text }, i) => (
         <li key={title} className="flex gap-3 rounded-2xl bg-paper p-4">
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-navy text-white">
             <Icon size={22} />
@@ -72,10 +84,10 @@ export function RuleList({ teamCount, roundCount, compact = false }) {
   );
 }
 
-export default function RuleBookDialog({ teamCount, roundCount, onClose }) {
+export default function RuleBookDialog({ rules, onClose }) {
   return (
     <Modal title="APL Rule Book" onClose={onClose} wide>
-      <RuleList teamCount={teamCount} roundCount={roundCount} />
+      <RuleList rules={rules} />
     </Modal>
   );
 }

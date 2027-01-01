@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Crown, Radio, WifiOff, Trophy, Gavel, Users } from 'lucide-react';
-import { RULES, currentPlayer, currentRound, pendingInRound, teamName, teamStats } from '../lib/auction.js';
+import { basePriceOf, currentPlayer, currentRound, pendingInRound, teamName, teamStats } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { useLiveFeed } from '../lib/live.js';
 import Logo from './Logo.jsx';
@@ -127,6 +127,8 @@ export default function ViewerScreen() {
                     </span>
                     <span className="font-display num text-4xl font-extrabold">{pts(player.price)}</span>
                   </div>
+                ) : player.status === 'unsold' ? (
+                  <div className="font-display rounded-2xl bg-muted px-5 py-4 text-center text-3xl font-extrabold tracking-wide text-white">UNSOLD</div>
                 ) : (
                   <div
                     className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-4 text-white transition-colors"
@@ -136,7 +138,7 @@ export default function ViewerScreen() {
                       <Gavel size={30} className="shrink-0 animate-pulse" />
                       <span>
                         <span className="block text-xs font-bold tracking-widest opacity-85">{pvTeam ? 'CURRENT BID' : 'BIDDING NOW'}</span>
-                        <span className="font-display block text-2xl font-bold">{pvTeam ? pvTeam.name : `Base price ${pts(RULES.BASE_PRICE)}`}</span>
+                        <span className="font-display block text-2xl font-bold">{pvTeam ? pvTeam.name : `Base price ${pts(basePriceOf(state, player.round))}`}</span>
                       </span>
                     </span>
                     {pvTeam && <span className="font-display num text-4xl font-extrabold">{pts(pv.price)}</span>}
