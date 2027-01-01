@@ -4,6 +4,7 @@ import ImportScreen from './components/ImportScreen.jsx';
 import AuctionScreen from './components/AuctionScreen.jsx';
 import ResultsScreen from './components/ResultsScreen.jsx';
 import { ConfirmDialog, Modal } from './components/Modal.jsx';
+import { packHistory, unpackHistory } from './lib/history.js';
 import { saveSetup } from './lib/setup.js';
 import { usePublisher } from './lib/live.js';
 import { compareWithLive, fetchFeed } from './lib/sync.js';
@@ -14,16 +15,17 @@ const MAX_HISTORY = 500;
 function loadSaved() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved?.state?.phase) return { state: saved.state, history: saved.history || [], savedAt: saved.savedAt || 0 };
+    if (saved?.state?.phase) return { state: saved.state, history: unpackHistory(saved.state, saved.history), savedAt: saved.savedAt || 0 };
   } catch { /* ignore broken save */ }
   return { state: initialState(), history: [], savedAt: 0 };
 }
 
 /** Large auctions can outgrow the browser's storage: then keep fewer undo steps, never lose the auction. */
 function save({ state, history, savedAt }) {
+  const steps = packHistory(state, history);
   for (const keep of [MAX_HISTORY, 50, 10, 0]) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ state, history: keep ? history.slice(-keep) : [], savedAt }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ state, history: keep ? steps.slice(-keep) : [], savedAt }));
       return;
     } catch { /* too big: try with less history */ }
   }

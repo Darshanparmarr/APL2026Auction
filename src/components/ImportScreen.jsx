@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { Play, AlertTriangle, CheckCircle2, BookOpen, Download, Upload, ListRestart, Plus, Trash2, Radio } from 'lucide-react';
+import { Play, AlertTriangle, CheckCircle2, BookOpen, Download, Upload, ListRestart, Plus, Trash2, Radio, ClipboardPaste } from 'lucide-react';
 import { useAuctionData } from '../lib/data.js';
 import { roundNames, sum, titleOf } from '../lib/auction.js';
+import { parseTeamList } from '../lib/lists.js';
 import { downloadTemplate, parseWorkbook } from '../lib/excel.js';
 import { LIMITS, applyUpload, blankSetup, checkSetup, defaultSetup, loadSetup, resizeTeams, saveSetup, teamNameProblems } from '../lib/setup.js';
 import { TeamBadge } from './Avatar.jsx';
 import { Field, NumberField, Stepper } from './Fields.jsx';
 import Logo from './Logo.jsx';
-import { ConfirmDialog } from './Modal.jsx';
+import { ConfirmDialog, Modal } from './Modal.jsx';
 import PlayerEditor from './PlayerEditor.jsx';
 import { RuleList } from './RuleBook.jsx';
 import { colorAt, pts } from '../lib/theme.js';
+
+const TEAMS_SHOWN = 12;
 
 /** Admin setup: teams, rounds and player list. Starts blank; the original APL list can be loaded. */
 export default function ImportScreen({ onStart, live, onResume }) {
@@ -19,6 +22,8 @@ export default function ImportScreen({ onStart, live, onResume }) {
   const [uploadError, setUploadError] = useState('');
   const [askReplace, setAskReplace] = useState(false); // starting would replace a live auction
   const [ask, setAsk] = useState(null); // 'clear' | 'original'
+  const [pasting, setPasting] = useState(false);
+  const [allTeams, setAllTeams] = useState(false); // long team lists start folded
   const fileInput = useRef(null);
 
   useEffect(() => saveSetup(edited), [edited]);
@@ -123,6 +128,9 @@ export default function ImportScreen({ onStart, live, onResume }) {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-display text-2xl font-bold text-navy2">Teams and rounds</h2>
               <div className="flex flex-wrap gap-1">
+                <button onClick={() => setPasting(true)} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-navy hover:bg-paper">
+                  <ClipboardPaste size={18} /> Paste team list
+                </button>
                 <button disabled={!data} onClick={() => (edited ? setAsk('original') : loadOriginal())} className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-navy hover:bg-paper disabled:opacity-40">
                   <ListRestart size={18} /> Load original APL list
                 </button>
@@ -146,7 +154,7 @@ export default function ImportScreen({ onStart, live, onResume }) {
             </div>
 
             <div className="mt-5 grid gap-3 md:grid-cols-2">
-              {setup.teams.slice(0, setup.teamCount).map((t, i) => (
+              {setup.teams.slice(0, allTeams ? setup.teamCount : Math.min(setup.teamCount, TEAMS_SHOWN)).map((t, i) => (
                 <div key={i} className="flex items-center gap-3 rounded-2xl bg-paper p-3">
                   <TeamBadge name={t.name || `${i + 1}`} color={colorAt(i)} size={42} />
                   <div className="grid flex-1 gap-2 sm:grid-cols-2">
@@ -156,6 +164,11 @@ export default function ImportScreen({ onStart, live, onResume }) {
                 </div>
               ))}
             </div>
+            {setup.teamCount > TEAMS_SHOWN && (
+              <button onClick={() => setAllTeams(!allTeams)} aria-expanded={allTeams} className="mt-3 min-h-11 w-full rounded-xl border-2 border-line font-semibold text-navy hover:bg-paper">
+                {allTeams ? 'Show fewer teams' : `Show all ${setup.teamCount} teams`}
+              </button>
+            )}
           </section>
 
           <section className="card animate-rise p-5 sm:p-6">
@@ -280,6 +293,12 @@ export default function ImportScreen({ onStart, live, onResume }) {
         </main>
       )}
 
+      {pasting && (
+        <PasteTeams
+          onClose={() => setPasting(false)}
+          onSave={(list) => { change({ teams: list, teamCount: list.length }); setPasting(false); }}
+        />
+      )}
       {askReplace && (
         <ConfirmDialog title="Replace the live auction?" confirmText="YES, REPLACE" danger onCancel={() => setAskReplace(false)} onConfirm={start}>
           {titleOf(live).full} is still running. Starting a new auction removes it from the viewer page.
@@ -299,6 +318,30 @@ export default function ImportScreen({ onStart, live, onResume }) {
         </ConfirmDialog>
       )}
     </div>
+  );
+}
+
+/** Many teams at once: copied from Excel (team and mentor columns) or typed one per line. */
+function PasteTeams({ onSave, onClose }) {
+  const [text, setText] = useState('');
+  const list = parseTeamList(text);
+  const [min, max] = LIMITS.teams;
+  const fits = list.length >= min && list.length <= max;
+  return (
+    <Modal title="Paste team list" onClose={onClose}>
+      <label className="block text-navy2">
+        One team per line: team name, then mentor. You can copy both columns from Excel. This replaces the teams on the page.
+        <textarea
+          value={text} onChange={(e) => setText(e.target.value)} rows={10} autoFocus
+          placeholder={'Royal Strikers, Amit Shah\nCoastal Kings, Ravi Patel'}
+          className="mt-3 w-full rounded-xl border-2 border-line bg-white p-3 text-base outline-none focus:border-blue"
+        />
+      </label>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <span className={list.length && !fits ? 'font-semibold text-lose' : 'text-muted'}>{list.length} teams found (allowed: {min} to {max})</span>
+        <button disabled={!fits} onClick={() => onSave(list)} className="font-display min-h-12 rounded-xl bg-navy px-6 text-lg font-bold text-white hover:bg-navy2 disabled:opacity-40">Use these teams</button>
+      </div>
+    </Modal>
   );
 }
 

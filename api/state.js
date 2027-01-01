@@ -8,7 +8,10 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const raw = await readFeed();
-      return send(res, 200, raw ? JSON.parse(raw) : { state: null }, {
+      const feed = raw ? JSON.parse(raw) : { state: null };
+      // ?at=… is the version the viewer already has: answer in a few bytes when nothing changed.
+      const known = new URL(req.url, 'http://x').searchParams.get('at');
+      return send(res, 200, known && String(feed.at) === known ? { same: true, at: feed.at } : feed, {
         // Browsers never cache (always fresh); Vercel's CDN shares one copy for 1 second.
         'Cache-Control': 'no-store',
         'Vercel-CDN-Cache-Control': 'max-age=1',

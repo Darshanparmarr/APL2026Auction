@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Radio, WifiOff } from 'lucide-react';
 import { basePriceOf, currentPlayer, currentRound, teamName, teamStats, titleOf } from '../lib/auction.js';
 import { useCelebrations } from '../lib/celebrate.js';
@@ -25,7 +26,6 @@ export default function BigScreen() {
 
   const results = state.phase === 'results';
   const sold = state.players.filter((p) => p.status === 'sold').length;
-  const n = state.teams.length;
   return (
     <div className="flex min-h-dvh flex-col lg:h-dvh">
       <header className="flex flex-wrap items-center gap-x-8 gap-y-2 bg-white px-6 py-2">
@@ -39,12 +39,7 @@ export default function BigScreen() {
 
       <main className="flex min-h-0 flex-1 flex-col gap-4 p-4 lg:p-6">
         {results ? <div className="flex flex-1 flex-col justify-center"><Highlights state={state} /></div> : <Stage state={state} preview={feed.preview} />}
-        <div
-          className={`grid shrink-0 grid-cols-2 ${n > 12 ? 'gap-2' : 'gap-3'} lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]`}
-          style={{ '--cols': n > 30 ? 10 : n > 12 ? Math.ceil(n / 3) : n > 6 ? Math.ceil(n / 2) : n }}
-        >
-          {state.teams.map((t) => <TeamTile key={t.id} state={state} team={t} compact={n > 6} tiny={n > 12} active={!results && feed.preview?.teamId === t.id} />)}
-        </div>
+        <TeamTiles state={state} activeId={results ? null : feed.preview?.teamId} />
       </main>
 
       {sale && <SoldCelebration key={sale.key} sale={sale} onClose={closeSale} />}
@@ -90,6 +85,41 @@ function Stage({ state, preview }) {
         {teamId && <div className="font-display text-[clamp(1.75rem,3vw,3.5rem)] leading-tight font-bold text-balance">{teamName(state, teamId)}</div>}
       </div>
     </section>
+  );
+}
+
+const PAGE = 40; // tiles that stay readable on a projector
+
+/** Every team's purse. More than 40 teams take turns; the page with the bidding team is shown at once. */
+function TeamTiles({ state, activeId }) {
+  const pages = Math.ceil(state.teams.length / PAGE);
+  const size = Math.ceil(state.teams.length / pages); // pages of equal height
+  const [turn, setTurn] = useState(0);
+  const activeAt = state.teams.findIndex((t) => t.id === activeId);
+  useEffect(() => {
+    if (pages < 2) return;
+    if (activeAt >= 0) { setTurn(Math.floor(activeAt / size)); return; }
+    const timer = setInterval(() => setTurn((x) => x + 1), 8000);
+    return () => clearInterval(timer);
+  }, [pages, size, activeAt]);
+
+  const page = turn % pages;
+  const teams = state.teams.slice(page * size, (page + 1) * size);
+  const n = size;
+  return (
+    <div className="shrink-0">
+      {pages > 1 && (
+        <p className="num mb-1.5 text-right text-lg font-semibold text-muted">
+          Teams {page * size + 1}–{page * size + teams.length} of {state.teams.length}
+        </p>
+      )}
+      <div
+        className={`grid grid-cols-2 ${n > 12 ? 'gap-2' : 'gap-3'} lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]`}
+        style={{ '--cols': n > 30 ? 10 : n > 12 ? Math.ceil(n / 3) : n > 6 ? Math.ceil(n / 2) : n }}
+      >
+        {teams.map((t) => <TeamTile key={t.id} state={state} team={t} compact={n > 6} tiny={n > 12} active={activeId === t.id} />)}
+      </div>
+    </div>
   );
 }
 

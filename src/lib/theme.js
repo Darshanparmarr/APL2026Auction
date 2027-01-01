@@ -7,7 +7,7 @@ export const TEAM_COLORS = ['#2563EB', '#EA580C', '#7C3AED', '#0E8AA8', '#D6336C
 export function colorAt(i) {
   if (i < TEAM_COLORS.length) return TEAM_COLORS[i];
   const hue = (i * 137.5) % 360; // golden angle: neighbours always differ
-  const light = [0.26, 0.31, 0.2][i % 3];
+  const light = [0.26, 0.31, 0.2][i % 3] * (i < 40 ? 1 : 0.85); // yellows past 40 would be too light
   const channel = (n) => {
     const k = (n + hue / 30) % 12;
     const v = light - 0.65 * light * Math.max(-1, Math.min(k - 3, 9 - k, 1));

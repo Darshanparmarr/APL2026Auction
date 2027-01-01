@@ -1,12 +1,18 @@
 import { useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { PlayerAvatar } from './Avatar.jsx';
-import { Field } from './Fields.jsx';
+import { Field, SearchField } from './Fields.jsx';
 import { Modal } from './Modal.jsx';
+
+const SHOWN = 12; // players per round before "Show all"
 
 /** All players grouped by round. Click a player to edit or delete; add players to any round. */
 export default function PlayerEditor({ players, rounds, names, needs, onChange }) {
   const [editing, setEditing] = useState(null); // { index: number | null, player }
+
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState([]); // rounds shown in full
+  const q = query.trim().toLowerCase();
 
   const label = (r) => names[rounds.indexOf(r)] || r;
   const save = (player) => {
@@ -18,12 +24,21 @@ export default function PlayerEditor({ players, rounds, names, needs, onChange }
   return (
     <>
     <section className="card animate-rise p-5 sm:p-6">
-      <h2 className="font-display text-2xl font-bold text-navy2">Players by round</h2>
-      <p className="mt-1 mb-4 text-muted">Click a player to change the details.</p>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-display text-2xl font-bold text-navy2">Players by round</h2>
+          <p className="mt-1 text-muted">Click a player to change the details.</p>
+        </div>
+        {players.length > SHOWN && <SearchField label="Find a player or category" value={query} onChange={setQuery} className="w-full sm:w-72" />}
+      </div>
       <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr))]">
         {rounds.map((r, ri) => {
           const list = players.map((player, index) => ({ player, index })).filter((x) => x.player.round === r);
           const need = needs[ri];
+          const found = q ? list.filter(({ player: p }) => `${p.name} ${p.category} ${p.followUp}`.toLowerCase().includes(q)) : list;
+          if (q && !found.length) return null;
+          const full = open.includes(r);
+          const visible = full ? found : found.slice(0, SHOWN);
           return (
             <div key={r} className="rounded-2xl bg-paper p-4">
               <div className="mb-2 flex items-baseline justify-between">
@@ -33,7 +48,7 @@ export default function PlayerEditor({ players, rounds, names, needs, onChange }
                 </span>
               </div>
               <ul>
-                {list.map(({ player, index }) => (
+                {visible.map(({ player, index }) => (
                   <li key={index}>
                     <button
                       onClick={() => setEditing({ index, player })}
@@ -48,6 +63,14 @@ export default function PlayerEditor({ players, rounds, names, needs, onChange }
                   </li>
                 ))}
               </ul>
+              {found.length > SHOWN && (
+                <button
+                  onClick={() => setOpen(full ? open.filter((x) => x !== r) : [...open, r])} aria-expanded={full}
+                  className="mt-1 min-h-10 w-full rounded-lg text-sm font-semibold text-navy hover:bg-white"
+                >
+                  {full ? 'Show fewer' : `Show all ${found.length}`}
+                </button>
+              )}
               {need !== undefined && (
                 <button
                   onClick={() => setEditing({ index: null, player: { name: '', category: '', followUp: '', round: r } })}
@@ -61,6 +84,7 @@ export default function PlayerEditor({ players, rounds, names, needs, onChange }
           );
         })}
       </div>
+      {q && !players.some((p) => `${p.name} ${p.category} ${p.followUp}`.toLowerCase().includes(q)) && <p className="py-4 text-center text-muted">No player matches “{query.trim()}”.</p>}
     </section>
       {editing && (
         <PlayerDialog

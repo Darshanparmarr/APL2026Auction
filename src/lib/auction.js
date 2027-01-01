@@ -89,6 +89,16 @@ export const isValidBidAmount = (amount, base = RULES.BASE_PRICE, bids = RULES.B
  * to buy, so maxBid depends on the round being auctioned now.
  */
 export function teamStats(state, teamId) {
+  // States are never changed in place, so the numbers of a state are worked out once per team.
+  let cache = statsCache.get(state);
+  if (!cache) statsCache.set(state, (cache = new Map()));
+  if (!cache.has(teamId)) cache.set(teamId, computeStats(state, teamId));
+  return cache.get(teamId);
+}
+
+const statsCache = new WeakMap();
+
+function computeStats(state, teamId) {
   const bought = state.players.filter((p) => p.status === 'sold' && p.soldTo === teamId);
   const spent = sum(bought.map((p) => p.price));
   const purse = purseOf(state) - spent;

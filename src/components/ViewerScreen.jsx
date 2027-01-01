@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { Crown, Radio, WifiOff, Trophy, Gavel, Users } from 'lucide-react';
+import { Crown, Radio, WifiOff, Trophy, Gavel, Users, ListFilter } from 'lucide-react';
 import { basePriceOf, currentPlayer, currentRound, lotOf, pendingInRound, teamName, teamStats, titleOf } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { useCelebrations } from '../lib/celebrate.js';
 import { useLiveFeed } from '../lib/live.js';
 import Logo from './Logo.jsx';
 import Highlights from './Highlights.jsx';
+import PlayersDialog from './PlayersDialog.jsx';
 import Squads from './Squads.jsx';
+import TeamDialog from './TeamDialog.jsx';
+import TeamsBoard from './TeamsBoard.jsx';
 import { Modal } from './Modal.jsx';
 import { PlayerAvatar, TeamBadge, CricketBall } from './Avatar.jsx';
 import { AnimatedNumber, RoundBanner, SoldCelebration } from './Effects.jsx';
@@ -19,6 +22,8 @@ export default function ViewerScreen() {
 
   const { sale, banner, closeSale, closeBanner } = useCelebrations(state);
   const [squadsOpen, setSquadsOpen] = useState(false);
+  const [playersOpen, setPlayersOpen] = useState(false);
+  const [teamInfo, setTeamInfo] = useState(null);
 
   if (!state || state.phase === 'import') {
     return (
@@ -39,7 +44,7 @@ export default function ViewerScreen() {
   return (
     <div className="min-h-dvh pb-10">
       <header className="sticky top-0 z-30 border-b border-line bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-2 gap-y-2 px-4 py-2.5 sm:gap-x-6 sm:px-6">
           <div className="flex items-center gap-3">
             <Logo size="sm" />
             <div className="hidden border-l border-line pl-3 leading-tight sm:block">
@@ -51,7 +56,7 @@ export default function ViewerScreen() {
             {results ? (
               <span className="font-display flex items-center gap-2 text-2xl font-bold text-navy"><Trophy className="text-orange" /> Final squads</span>
             ) : (
-              <div className="min-w-[10rem]">
+              <div className="min-w-[8.5rem] sm:min-w-[10rem]">
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="font-display text-xl font-bold text-navy">{round}</span>
                   <span className="text-sm text-muted">{state.roundIndex + 1}/{state.rounds.length}</span>
@@ -68,11 +73,14 @@ export default function ViewerScreen() {
               <div className="font-display num text-xl font-bold text-navy">{sold}/{state.players.length}</div>
             </div>
           </div>
-          <button onClick={() => setSquadsOpen(true)} className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-navy hover:bg-paper">
-            <Users size={18} /> Squads
+          <button onClick={() => setPlayersOpen(true)} title="All players" aria-label="Players" className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-navy hover:bg-paper">
+            <ListFilter size={18} /> <span className="hidden sm:inline">Players</span>
           </button>
-          <span className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold ${error ? 'bg-lose/10 text-lose' : 'bg-win/10 text-win'}`}>
-            {error ? <WifiOff size={16} /> : <Radio size={16} className="animate-pulse" />} {error ? 'Reconnecting' : 'LIVE'}
+          <button onClick={() => setSquadsOpen(true)} title="Team squads" aria-label="Squads" className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-navy hover:bg-paper">
+            <Users size={18} /> <span className="hidden sm:inline">Squads</span>
+          </button>
+          <span title={error ? 'Reconnecting' : 'Live'} className={`flex items-center gap-1.5 rounded-full px-2 sm:px-3 py-1.5 text-sm font-bold ${error ? 'bg-lose/10 text-lose' : 'bg-win/10 text-win'}`}>
+            {error ? <WifiOff size={16} /> : <Radio size={16} className="animate-pulse" />} <span className="hidden sm:inline">{error ? 'Reconnecting' : 'LIVE'}</span>
           </span>
         </div>
         <div className="streak h-1" />
@@ -146,16 +154,16 @@ export default function ViewerScreen() {
 
         {results && <Highlights state={state} list />}
 
-        <section>
-          {!results && <h2 className="font-display mb-3 text-2xl font-bold text-navy">Teams</h2>}
-          <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))]">
-            {state.teams.map((t) => <TeamCard key={t.id} state={state} team={t} highlight={pvTeam?.id === t.id} />)}
-          </div>
-        </section>
+        <TeamsBoard
+          state={state} results={results} selectedId={pvTeam?.id} onOpen={setTeamInfo}
+          card={(t) => <TeamCard key={t.id} state={state} team={t} highlight={pvTeam?.id === t.id} />}
+        />
       </main>
 
       {sale && <SoldCelebration key={sale.key} sale={sale} onClose={closeSale} />}
       {banner && <RoundBanner text={banner} onDone={closeBanner} />}
+      {playersOpen && <PlayersDialog state={state} onClose={() => setPlayersOpen(false)} />}
+      {teamInfo && <TeamDialog state={state} team={teamInfo} onClose={() => setTeamInfo(null)} />}
       {squadsOpen && (
         <Modal title="Team squads" onClose={() => setSquadsOpen(false)} wide="xl">
           <Squads heading={false} />

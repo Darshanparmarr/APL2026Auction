@@ -81,12 +81,12 @@ export function useLiveFeed(intervalMs = 1000) {
     let lastAt = 0;
     const poll = async () => {
       try {
-        const r = await fetch('/api/state', { cache: 'no-store' });
+        const r = await fetch(`/api/state${lastAt ? `?at=${lastAt}` : ''}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(String(r.status));
         const data = await r.json();
         if (!stop) {
           setError(false);
-          if (!data.at || data.at !== lastAt) { lastAt = data.at || 0; setFeed(data); }
+          if (!data.same && (!data.at || data.at !== lastAt)) { lastAt = data.at || 0; setFeed(data); }
         }
       } catch {
         if (!stop) setError(true);

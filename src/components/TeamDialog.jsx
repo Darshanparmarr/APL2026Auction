@@ -1,7 +1,8 @@
-import { Crown } from 'lucide-react';
+import { Crown, Image } from 'lucide-react';
 import { teamStats } from '../lib/auction.js';
 import { Modal } from './Modal.jsx';
 import { PlayerAvatar, TeamBadge } from './Avatar.jsx';
+import { downloadSquadImage } from '../lib/squadImage.js';
 import { pts, teamColor } from '../lib/theme.js';
 
 export default function TeamDialog({ state, team, onClose }) {
@@ -38,6 +39,9 @@ export default function TeamDialog({ state, team, onClose }) {
         ))}
         {!st.bought.length && <li className="px-3 py-6 text-center text-muted">No players bought yet</li>}
       </ul>
+      <button onClick={() => downloadSquadImage(state, team)} className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-line font-semibold text-navy hover:bg-paper">
+        <Image size={18} /> Download squad image
+      </button>
     </Modal>
   );
 }

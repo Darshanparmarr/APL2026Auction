@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Plus, Search, X } from 'lucide-react';
 
 /** − / + counter. With `typed`, the number can also be typed. */
 export function Stepper({ typed = false, label, value, shown = value, limits: [min, max], note, onChange }) {
@@ -62,5 +62,40 @@ export function Field({ label, onChange, ...input }) {
         className="mt-0.5 min-h-11 w-full rounded-xl border-2 border-line bg-white px-3 text-base font-semibold text-navy2 outline-none focus:border-blue"
       />
     </label>
+  );
+}
+
+export function SearchField({ label, value, onChange, onEnter, className = '' }) {
+  return (
+    <label className={`relative block ${className}`}>
+      <span className="sr-only">{label}</span>
+      <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+      <input
+        type="search" value={value} placeholder={label}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && onEnter?.()}
+        className="h-11 w-full rounded-xl border border-line bg-white pl-10 pr-10 text-navy2 outline-none placeholder:text-muted focus:border-blue [&::-webkit-search-cancel-button]:hidden"
+      />
+      {value && (
+        <button
+          type="button" onClick={() => onChange('')} aria-label="Clear search"
+          className="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-paper hover:text-navy"
+        >
+          <X size={18} />
+        </button>
+      )}
+    </label>
+  );
+}
+
+/** options = [[value, text], …] */
+export function SelectField({ label, value, options, onChange }) {
+  return (
+    <select
+      aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
+      className="h-11 rounded-xl border border-line bg-white px-3 font-semibold text-navy outline-none focus:border-blue"
+    >
+      {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+    </select>
   );
 }

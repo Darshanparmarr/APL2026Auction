@@ -14,8 +14,8 @@ For the auction day you can also run `npm run build` and then `npm run preview`.
 ## Auction workflow
 
 1. Open `/admin` and log in. The setup screen starts blank (**Load original APL list** fills in the built-in teams and players). **Reset auction** also clears the setup. To prepare an auction:
-   - set the **number of teams** (2–40) and **number of rounds** (2–15, including the Captain Round), and type the team and mentor names;
-   - set the **players in each round** (in steps of the team count: with 5 teams, 10 players means every team buys 2 in that round) or click **Add round**. A team buys at most 15 players in total;
+   - set the **number of teams** (2–100, or **Paste team list** to add names and mentors from Excel at once) and **number of rounds** (2–25, including the Captain Round), and type the team and mentor names;
+   - set the **players in each round** (in steps of the team count: with 5 teams, 10 players means every team buys 2 in that round) or click **Add round**. A team buys at most 25 players in total;
    - set the **wallet** of every team and the **base price**, for all rounds together or for each round;
    - set the **auction name and year**, the **bid steps**, and **random player order** (shuffled within each round when the auction starts);
    - **rename any round**; the template and the rule book use your names;
@@ -31,6 +31,8 @@ For the auction day you can also run `npm run build` and then `npm run preview`.
 4. On the results screen click **DOWNLOAD FINAL EXCEL**.
 
 **UNDO** reverses the last action (sale, next player, next round), including purse and squad changes. Clicking a team card when no player is on stage (or the ⓘ icon at any time) shows that team's squad.
+
+**Large auctions:** above 12 teams the team section becomes a table (switch between cards and table at any time), with search and sorting. Above 10 teams the control panel has a team search (type, then Enter to pick) and folds away teams that cannot buy the player. **Players** in the header lists every player with search and filters.
 
 **Big screen:** open `/screen` on the projector laptop (or **Big screen** in the admin header). It shows the live feed, so the admin must be logged in and online.
 

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Undo2, RotateCcw, Repeat, Crown, CheckCircle2, AlertTriangle, Trophy, Image } from 'lucide-react';
+import { Download, Undo2, RotateCcw, Repeat, Crown, CheckCircle2, AlertTriangle, Trophy, Image, ListFilter } from 'lucide-react';
 import { teamStats } from '../lib/auction.js';
 import { exportResults } from '../lib/excel.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { downloadSquadImage } from '../lib/squadImage.js';
+import PlayersDialog from './PlayersDialog.jsx';
+import TeamDialog from './TeamDialog.jsx';
+import TeamsBoard from './TeamsBoard.jsx';
 import Highlights from './Highlights.jsx';
 import { ConfirmDialog } from './Modal.jsx';
 import { PlayerAvatar, TeamBadge } from './Avatar.jsx';
@@ -12,6 +15,8 @@ import { burst } from './Effects.jsx';
 
 export default function ResultsScreen({ state, dispatch, undo, canUndo, onReset }) {
   const [askReauction, setAskReauction] = useState(false);
+  const [teamInfo, setTeamInfo] = useState(null);
+  const [playersOpen, setPlayersOpen] = useState(false);
   const unsold = state.players.filter((p) => p.status === 'unsold');
   const openSlots = state.teams.some((t) => teamStats(state, t.id).slots > 0);
   const totalSpent = state.teams.reduce((s, t) => s + teamStats(state, t.id).spent, 0);
@@ -38,6 +43,9 @@ export default function ResultsScreen({ state, dispatch, undo, canUndo, onReset 
             </div>
           </div>
           <div className="ml-auto flex flex-wrap gap-2">
+            <button onClick={() => setPlayersOpen(true)} className="flex min-h-11 items-center gap-2 rounded-xl border-2 border-line px-4 font-semibold text-navy hover:bg-paper">
+              <ListFilter size={18} /> All players
+            </button>
             <button onClick={undo} disabled={!canUndo} className="flex min-h-11 items-center gap-2 rounded-xl border-2 border-line px-4 font-semibold text-navy hover:bg-paper disabled:opacity-30">
               <Undo2 size={18} /> Undo
             </button>
@@ -69,13 +77,14 @@ export default function ResultsScreen({ state, dispatch, undo, canUndo, onReset 
 
         <div className="mb-6"><Highlights state={state} list /></div>
 
-        <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,16.5rem),1fr))]">
-          {state.teams.map((t, ti) => {
+        <TeamsBoard
+          state={state} results title="Squads" onOpen={setTeamInfo}
+          card={(t, ti) => {
             const st = teamStats(state, t.id);
             const color = teamColor(state, t.id);
             const complete = st.slots === 0;
             return (
-              <article key={t.id} className="card relative animate-rise overflow-hidden p-5 pt-6" style={{ animationDelay: `${ti * 0.1}s` }}>
+              <article key={t.id} className="card relative animate-rise overflow-hidden p-5 pt-6" style={{ animationDelay: `${Math.min(ti * 0.1, 1)}s` }}>
                 <div className="absolute inset-x-0 top-0 h-2" style={{ background: color }} />
                 <div className="flex items-center gap-3">
                   <TeamBadge name={t.name} color={color} size={50} />
@@ -119,8 +128,8 @@ export default function ResultsScreen({ state, dispatch, undo, canUndo, onReset 
                 </button>
               </article>
             );
-          })}
-        </div>
+          }}
+        />
 
         {unsold.length > 0 && (
           <section className="card mt-6 p-5">
@@ -136,6 +145,8 @@ export default function ResultsScreen({ state, dispatch, undo, canUndo, onReset 
         )}
       </main>
 
+      {teamInfo && <TeamDialog state={state} team={teamInfo} onClose={() => setTeamInfo(null)} />}
+      {playersOpen && <PlayersDialog state={state} onClose={() => setPlayersOpen(false)} />}
       {askReauction && (
         <ConfirmDialog
           title="Re-auction unsold players?"

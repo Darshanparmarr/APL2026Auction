@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Crown, Search, Users, X, UserPlus } from 'lucide-react';
+import { Crown, Users, UserPlus } from 'lucide-react';
 import { SQUADS, EXTRAS } from '../lib/squads.js';
 import { TEAM_COLORS } from '../lib/theme.js';
 import { PlayerAvatar, TeamBadge } from './Avatar.jsx';
+import { SearchField } from './Fields.jsx';
 
 const TEAMS = SQUADS.map((s, i) => ({ ...s, color: TEAM_COLORS[i % TEAM_COLORS.length] }));
 const MEMBERS = TEAMS.reduce((n, s) => n + 2 + s.players.length, 0);
@@ -32,26 +33,7 @@ export default function Squads({ heading = true }) {
             </p>
           </div>
         )}
-        <label className="relative w-full sm:w-80">
-          <span className="sr-only">Find a player</span>
-          <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Find a player or team"
-            className="h-11 w-full rounded-xl border border-line bg-white pl-10 pr-10 text-navy2 shadow-sm outline-none placeholder:text-muted/70 focus:border-blue [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <button
-              onClick={() => setQuery('')}
-              className="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-paper hover:text-navy"
-              aria-label="Clear search"
-            >
-              <X size={18} />
-            </button>
-          )}
-        </label>
+        <SearchField label="Find a player or team" value={query} onChange={setQuery} className="w-full sm:w-80" />
       </div>
 
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">

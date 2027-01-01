@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, CheckCircle2, Undo2, RotateCcw, Info, SkipForward, Flag, Crown, Minus, Plus, UserX, BookOpen, MonitorPlay, Radio, WifiOff, LogOut } from 'lucide-react';
+import { ChevronRight, CheckCircle2, Undo2, RotateCcw, Info, SkipForward, Flag, Crown, Minus, Plus, UserX, BookOpen, MonitorPlay, Radio, WifiOff, LogOut, ListFilter } from 'lucide-react';
 import {
   basePriceOf, bidsOf, buyBlock, currentPlayer, currentRound, ladderFloor, lotOf, nextBid, pendingInRound, roundPlayers, roundUntouched, roundsLeft, rulesOf, teamName, teamStats, titleOf,
 } from '../lib/auction.js';
+import { splitBuyers } from '../lib/lists.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { ConfirmDialog } from './Modal.jsx';
+import { SearchField } from './Fields.jsx';
+import PlayersDialog from './PlayersDialog.jsx';
+import TeamsBoard from './TeamsBoard.jsx';
 import TeamDialog from './TeamDialog.jsx';
 import Logo from './Logo.jsx';
 import RuleBookDialog from './RuleBook.jsx';
@@ -21,6 +25,9 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
   const [banner, setBanner] = useState(null); // "Round 2" banner
   const [nextPick, setNextPick] = useState(null); // round chosen to follow the current one
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [playersOpen, setPlayersOpen] = useState(false);
+  const [find, setFind] = useState(''); // team search in the control panel
+  const [showBlocked, setShowBlocked] = useState(false);
 
   const player = currentPlayer(state);
   const round = currentRound(state);
@@ -71,6 +78,16 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
     setEntry({ ...current, playerId: player.id, price: String(next) });
   };
 
+  // Keep the picked team visible when the team buttons scroll inside the panel.
+  const teamList = useRef(null);
+  useEffect(() => {
+    const box = teamList.current;
+    const button = box?.querySelector('[aria-pressed="true"]');
+    if (!button || box.scrollHeight <= box.clientHeight) return;
+    const { offsetTop: top, offsetHeight: height } = button;
+    if (top < box.scrollTop || top + height > box.scrollTop + box.clientHeight) box.scrollTop = top - (box.clientHeight - height) / 2;
+  }, [current.teamId, find]);
+
   // Tell the live viewer page which team / price is being set right now.
   const previewTeam = live ? current.teamId : null;
   const previewPlayer = live ? player.id : null;
@@ -105,6 +122,15 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
   };
 
   const many = state.teams.length > 10; // compact team buttons, so SOLD stays on screen
+  const huge = state.teams.length > 24; // the team buttons scroll inside the panel
+  // With many teams, those that cannot buy this player are folded away. A search finds them anyway.
+  const buyers = live && many ? splitBuyers(state, player, find) : { open: state.teams, blocked: [] };
+  const teamButtons = showBlocked || find.trim() ? [...buyers.open, ...buyers.blocked] : buyers.open;
+  const pickFirst = () => {
+    if (!find.trim() || !teamButtons.length) return;
+    selectTeam(teamButtons[0]);
+    setFind('');
+  };
   const lot = lotOf(state);
   const soldColor = player?.status === 'sold' ? teamColor(state, player.soldTo) : null;
   const hint = !live
@@ -112,6 +138,71 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
     : !team ? 'Pick the team that bought this player, or mark UNSOLD.'
       : priceError ? null
         : <>Set the price with <b>−</b> / <b>+</b>, then press <b>SOLD</b>.</>;
+
+  const teamCard = (t) => {
+    const st = teamStats(state, t.id);
+    const color = teamColor(state, t.id);
+    const on = live && current.teamId === t.id;
+    const block = live ? buyBlock(state, t.id, player) : null;
+    const tooExpensive = live && price > 0 && !block && price > st.maxBid;
+    return (
+      <div
+        key={t.id}
+        role="button"
+        tabIndex={0}
+        onClick={() => onTeamCardClick(t)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onTeamCardClick(t)}
+        className={`card relative cursor-pointer overflow-hidden p-4 pt-5 transition hover:-translate-y-0.5 ${block ? 'opacity-50 grayscale' : ''}`}
+        style={on ? { outline: `3px solid ${color}`, outlineOffset: 2 } : undefined}
+      >
+        <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: color }} />
+        {flash.teamId === t.id && (
+          <div key={flash.n} className="pointer-events-none absolute inset-0 animate-flash rounded-[1.25rem]" style={{ '--flash': color }} />
+        )}
+        <button
+          onClick={(e) => { e.stopPropagation(); setTeamInfo(t); }}
+          className="absolute right-2 top-3 grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-paper hover:text-navy"
+          aria-label={`Show ${t.name} squad`}
+        >
+          <Info size={20} />
+        </button>
+
+        <div className="flex items-center gap-3 pr-8">
+          <TeamBadge name={t.name} color={color} size={44} />
+          <div>
+            <div className="font-display text-xl font-bold leading-tight text-balance" style={{ color }}>{t.name}</div>
+            <div className="flex items-start gap-1 text-sm text-muted">
+              <Crown size={13} className="shrink-0 text-orange" /> <span className="leading-tight">{t.mentor}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-1">
+          {st.bought.map((p) => (
+            <PlayerAvatar key={p.id} name={p.name} category={p.category} jersey={color} size={28} />
+          ))}
+          {Array.from({ length: st.slots }).map((_, i) => (
+            <span key={i} className="h-7 w-7 rounded-full border-2 border-dashed border-line" />
+          ))}
+        </div>
+
+        <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-3 text-center">
+          <Mini label="Purse" value={<AnimatedNumber value={st.purse} />} />
+          <Mini label="Max bid" value={st.slots > 0 ? <AnimatedNumber value={st.maxBid} /> : '—'} accent />
+          <Mini label="Bought" value={`${st.bought.length}/${st.toBuy}`} />
+        </div>
+
+        {(on || block || tooExpensive) && (
+          <div
+            className={`mt-3 truncate rounded-lg px-2 py-1 text-center text-xs font-bold ${on ? 'text-white' : tooExpensive ? 'bg-lose text-white' : 'bg-paper text-muted'}`}
+            style={on ? { background: color } : undefined}
+          >
+            {on ? 'SELECTED' : block ? block.label : `CANNOT PAY ${pts(price)}`}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-dvh pb-10">
@@ -148,23 +239,29 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
           </div>
 
           <LivePill status={liveStatus} />
-          <a
-            href="/screen" target="_blank" rel="noreferrer" title="Open the big-screen page for a projector"
+          <button
+            onClick={() => setPlayersOpen(true)} title="All players" aria-label="Players"
             className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-navy hover:bg-paper"
           >
-            <MonitorPlay size={18} /> <span className="hidden md:inline">Big screen</span>
+            <ListFilter size={18} /> <span className="hidden md:inline">Players</span>
+          </button>
+          <a
+            href="/screen" aria-label="Big screen" target="_blank" rel="noreferrer" title="Open the big-screen page for a projector"
+            className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-navy hover:bg-paper"
+          >
+            <MonitorPlay size={18} /> <span className="hidden 2xl:inline">Big screen</span>
           </a>
           <button
-            onClick={() => setRulesOpen(true)}
+            onClick={() => setRulesOpen(true)} title="Rule book" aria-label="Rule book"
             className=" flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-navy hover:bg-paper"
           >
-            <BookOpen size={18} /> <span className="hidden md:inline">Rule book</span>
+            <BookOpen size={18} /> <span className="hidden 2xl:inline">Rule book</span>
           </button>
           <button
-            onClick={onReset}
+            onClick={onReset} title="Reset auction" aria-label="Reset auction"
             className=" flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-muted hover:bg-lose/10 hover:text-lose"
           >
-            <RotateCcw size={18} /> <span className="hidden md:inline">Reset auction</span>
+            <RotateCcw size={18} /> <span className="hidden 2xl:inline">Reset auction</span>
           </button>
           {onLogout && liveStatus !== 'off' && (
             <button onClick={onLogout} title="Log out" aria-label="Log out" className="flex min-h-11 items-center rounded-xl px-2 text-muted hover:bg-paper hover:text-navy">
@@ -255,9 +352,11 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                 <div>
                   <div className="mb-2 flex items-baseline justify-between short:mb-1">
                     <h3 className="font-display text-lg font-bold short:text-base">Bought by</h3>
+                    {many && <span className="num text-sm text-white/65">{buyers.open.length} can buy</span>}
                   </div>
-                  <div className={`grid ${many ? 'grid-cols-3 gap-1.5' : 'grid-cols-2 gap-2 short:gap-1.5'}`}>
-                    {state.teams.map((t) => {
+                  {many && <SearchField label="Find team, Enter to pick" value={find} onChange={setFind} onEnter={pickFirst} className="mb-2" />}
+                  <div ref={teamList} className={`grid ${huge ? 'relative max-h-[max(13rem,34dvh)] overflow-y-auto overscroll-contain pr-1' : ''} ${many ? 'grid-cols-3 gap-1.5' : 'grid-cols-2 gap-2 short:gap-1.5'}`}>
+                    {teamButtons.map((t) => {
                       const block = buyBlock(state, t.id, player);
                       const on = current.teamId === t.id;
                       const color = teamColor(state, t.id);
@@ -283,6 +382,12 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
                       );
                     })}
                   </div>
+                  {many && !teamButtons.length && <p className="py-3 text-center text-sm text-white/75">{find.trim() ? 'No team with this name.' : 'No team can buy this player.'}</p>}
+                  {buyers.blocked.length > 0 && !find.trim() && (
+                    <button onClick={() => setShowBlocked(!showBlocked)} aria-expanded={showBlocked} className="mt-1.5 min-h-10 w-full rounded-lg text-sm font-semibold text-white/75 hover:bg-white/10">
+                      {showBlocked ? 'Hide' : 'Show'} {buyers.blocked.length} that cannot buy
+                    </button>
+                  )}
                 </div>
 
                 <div className={many ? 'order-first' : undefined}>
@@ -362,76 +467,10 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
           </aside>
         </div>
 
-        {/* ── Teams ── */}
-        <section>
-          <h2 className="font-display mb-3 text-2xl font-bold text-navy">Teams</h2>
-          <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr))]">
-            {state.teams.map((t) => {
-              const st = teamStats(state, t.id);
-              const color = teamColor(state, t.id);
-              const on = live && current.teamId === t.id;
-              const block = live ? buyBlock(state, t.id, player) : null;
-              const tooExpensive = live && price > 0 && !block && price > st.maxBid;
-              return (
-                <div
-                  key={t.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onTeamCardClick(t)}
-                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onTeamCardClick(t)}
-                  className={`card relative cursor-pointer overflow-hidden p-4 pt-5 transition hover:-translate-y-0.5 ${block ? 'opacity-50 grayscale' : ''}`}
-                  style={on ? { outline: `3px solid ${color}`, outlineOffset: 2 } : undefined}
-                >
-                  <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: color }} />
-                  {flash.teamId === t.id && (
-                    <div key={flash.n} className="pointer-events-none absolute inset-0 animate-flash rounded-[1.25rem]" style={{ '--flash': color }} />
-                  )}
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setTeamInfo(t); }}
-                    className="absolute right-2 top-3 grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-paper hover:text-navy"
-                    aria-label={`Show ${t.name} squad`}
-                  >
-                    <Info size={20} />
-                  </button>
-
-                  <div className="flex items-center gap-3 pr-8">
-                    <TeamBadge name={t.name} color={color} size={44} />
-                    <div>
-                      <div className="font-display text-xl font-bold leading-tight text-balance" style={{ color }}>{t.name}</div>
-                      <div className="flex items-start gap-1 text-sm text-muted">
-                        <Crown size={13} className="shrink-0 text-orange" /> <span className="leading-tight">{t.mentor}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap gap-1">
-                    {st.bought.map((p) => (
-                      <PlayerAvatar key={p.id} name={p.name} category={p.category} jersey={color} size={28} />
-                    ))}
-                    {Array.from({ length: st.slots }).map((_, i) => (
-                      <span key={i} className="h-7 w-7 rounded-full border-2 border-dashed border-line" />
-                    ))}
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-3 text-center">
-                    <Mini label="Purse" value={<AnimatedNumber value={st.purse} />} />
-                    <Mini label="Max bid" value={st.slots > 0 ? <AnimatedNumber value={st.maxBid} /> : '—'} accent />
-                    <Mini label="Bought" value={`${st.bought.length}/${st.toBuy}`} />
-                  </div>
-
-                  {(on || block || tooExpensive) && (
-                    <div
-                      className={`mt-3 truncate rounded-lg px-2 py-1 text-center text-xs font-bold ${on ? 'text-white' : tooExpensive ? 'bg-lose text-white' : 'bg-paper text-muted'}`}
-                      style={on ? { background: color } : undefined}
-                    >
-                      {on ? 'SELECTED' : block ? block.label : `CANNOT PAY ${pts(price)}`}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
+        <TeamsBoard
+          state={state} player={live ? player : null} price={price} selectedId={live ? current.teamId : null} flash={flash}
+          onOpen={onTeamCardClick} onInfo={setTeamInfo} card={teamCard}
+        />
       </main>
 
       {confirm === 'sold' && canSell && (
@@ -462,6 +501,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
       )}
       {teamInfo && <TeamDialog state={state} team={teamInfo} onClose={() => setTeamInfo(null)} />}
       {sale && <SoldCelebration key={sale.key} sale={sale} onClose={() => setSale(null)} />}
+      {playersOpen && <PlayersDialog state={state} onClose={() => setPlayersOpen(false)} />}
       {rulesOpen && <RuleBookDialog rules={rulesOf(state)} onClose={() => setRulesOpen(false)} />}
       {banner && <RoundBanner text={banner} onDone={() => setBanner(null)} />}
     </div>
@@ -472,7 +512,7 @@ function RoundChoice({ state, rounds, selected, title, onSelect }) {
   return (
     <div role="group" aria-label={title}>
       <h3 className="font-display mb-2 text-lg font-bold">{title}</h3>
-      <div className="grid grid-cols-2 gap-2">
+      <div className={`grid grid-cols-2 gap-2 ${rounds.length > 10 ? 'max-h-[45dvh] overflow-y-auto overscroll-contain pr-1' : ''}`}>
         {rounds.map((r) => {
           const on = r === selected;
           const count = state.players.filter((p) => p.pool === r).length;

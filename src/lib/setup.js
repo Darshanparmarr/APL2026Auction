@@ -5,7 +5,7 @@ import { pts } from './theme.js';
 const SETUP_KEY = 'apl-auction-setup';
 
 /** [min, max]. squad = players one team buys in all rounds together. */
-export const LIMITS = { teams: [2, 40], rounds: [2, 15], squad: 15, purse: [1, 1000000] };
+export const LIMITS = { teams: [2, 100], rounds: [2, 25], squad: 25, purse: [1, 1000000] };
 
 const basePrices = (perTeam) => perTeam.map(() => RULES.BASE_PRICE);
 

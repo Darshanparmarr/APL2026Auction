@@ -11,6 +11,8 @@ import {
 import { parseWorkbook, exportResults, normalizeRound, buildTemplate } from '../src/lib/excel.js';
 import { applyUpload, blankSetup, checkSetup, defaultSetup, resizeTeams } from '../src/lib/setup.js';
 import { colorAt } from '../src/lib/theme.js';
+import { packHistory, unpackHistory } from '../src/lib/history.js';
+import { listPlayers, listTeams, parseTeamList, shortList, splitBuyers } from '../src/lib/lists.js';
 import { compareWithLive } from '../src/lib/sync.js';
 import { buildSampleWorkbook } from '../scripts/make-sample.js';
 
@@ -431,9 +433,9 @@ test('a new setup is blank and cannot start until it is filled', () => {
   assert.deepEqual(b.players, []);
   assert.match(checkSetup(b).problems.join(), /needs a name.*mentor.*player list is empty/);
 });
-test('40 teams get 40 different colours, all readable with white text', () => {
-  const colors = Array.from({ length: 40 }, (_, i) => colorAt(i));
-  assert.equal(new Set(colors).size, 40);
+test('100 teams get 100 different colours, all readable with white text', () => {
+  const colors = Array.from({ length: 100 }, (_, i) => colorAt(i));
+  assert.equal(new Set(colors).size, 100);
   const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
   for (const c of colors.slice(12)) assert.ok(1.05 / (lum(c) + 0.05) >= 4.5, `${c} is too light`);
@@ -581,6 +583,62 @@ test('the auctioneer chooses the round order', () => {
   s.ok('NEXT_ROUND');
   assert.equal(s.state.phase, 'results');
   for (const t of s.state.teams) assert.equal(teamStats(s.state, t.id).slots, 0);
+});
+
+// A big auction: 100 teams, 25 rounds, 2500 players.
+const bigData = () => ({
+  teams: Array.from({ length: 100 }, (_, i) => ({ name: `Team ${i + 1}`, mentor: `Mentor ${i + 1}` })),
+  perTeam: Array(25).fill(1), purse: 50000,
+  players: Array.from({ length: 2500 }, (_, i) => ({ name: `Player ${i + 1}`, category: i % 2 ? 'Batsman' : 'Bowler', round: i < 100 ? 'Captain Round' : `Round ${Math.floor(i / 100)}` })),
+});
+
+test('the largest auction is accepted and its undo history stays small and exact', () => {
+  const data = bigData();
+  assert.deepEqual(checkSetup({ ...data, basePrices: Array(25).fill(500) }).problems, []);
+  let state = createAuction(data);
+  const history = [];
+  const act = (a) => { const r = applyAction(state, a); assert.equal(r.error, null); history.push(state); state = r.state; };
+  for (let i = 0; i < 250; i++) {
+    if (i % 100 === 0 && i) act({ type: 'NEXT_ROUND', round: state.rounds.at(-1) });
+    act({ type: 'NEXT_PLAYER' });
+    act(i % 7 ? { type: 'SELL', teamId: `t${i % 100}`, amount: 500 } : { type: 'UNSOLD' });
+  }
+  const saved = JSON.stringify({ state, history: packHistory(state, history) });
+  assert.ok(saved.length < 1_000_000, `${saved.length} characters`);
+  const back = JSON.parse(saved);
+  assert.deepEqual(unpackHistory(back.state, back.history), history);
+  assert.deepEqual(unpackHistory(back.state, back.history.slice(-10)), history.slice(-10));
+  assert.deepEqual(unpackHistory(state, history), history); // full states saved by older versions
+  // Loaded from an older version, nothing is shared between the states: still small.
+  assert.ok(JSON.stringify(packHistory(state, JSON.parse(JSON.stringify(history.slice(-5))))).length < 5000);
+});
+
+test('team and player lists: search, sort, filters', () => {
+  let state = createAuction(bigData());
+  state = applyAction(state, { type: 'NEXT_PLAYER' }).state;
+  state = applyAction(state, { type: 'SELL', teamId: 't4', amount: 900 }).state;
+  state = applyAction(state, { type: 'NEXT_PLAYER' }).state;
+  const player = state.players[1];
+  assert.equal(listTeams(state, { query: 'player 1' })[0].name, 'Team 5'); // found by its player
+  assert.equal(listTeams(state, { sort: 'spent' })[0].name, 'Team 5');
+  assert.equal(listTeams(state, { sort: 'purse' }).at(-1).name, 'Team 5');
+  assert.equal(state.teams[0].name, 'Team 1'); // sorting leaves the auction alone
+  const { open, blocked } = splitBuyers(state, player);
+  assert.deepEqual([open.length, blocked.map((t) => t.name)], [99, ['Team 5']]);
+  assert.deepEqual(splitBuyers(state, player, 'team 77').open.map((t) => t.name), ['Team 77']);
+  assert.equal(listPlayers(state, {}).length, 2500);
+  assert.deepEqual(listPlayers(state, { status: 'sold' }).map((p) => p.name), ['Player 1']);
+  assert.equal(listPlayers(state, { teamId: 't4', query: 'team 5' }).length, 1);
+  assert.equal(listPlayers(state, { round: 'Round 3' }).length, 100);
+  assert.equal(listPlayers(state, { sort: 'price' })[0].price, 900);
+});
+
+test('pasted team lists', () => {
+  assert.deepEqual(parseTeamList('Kings\tAmit  Shah\r\n\r\n Lions , Ravi \nTigers'), [
+    { name: 'Kings', mentor: 'Amit Shah' }, { name: 'Lions', mentor: 'Ravi' }, { name: 'Tigers', mentor: '' },
+  ]);
+  assert.equal(shortList(['a', 'b', 'c', 'd']), 'a, b, c, d');
+  assert.equal(shortList(['a', 'b', 'c', 'd', 'e']), 'a, b, c and 2 more');
 });
 
 console.log(`\n${passed} tests passed${process.exitCode ? ', SOME FAILED' : ''}`);
