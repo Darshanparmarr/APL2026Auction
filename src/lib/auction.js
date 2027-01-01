@@ -4,6 +4,9 @@ export const RULES = {
   // Defaults. The admin can change all of these on the setup screen.
   PURSE: 10000,
   PLAYERS_TO_BUY: 7, // default (one per round); the admin sets rounds and players per round on the setup screen
+  BIDS: { limits: [2000, 5000], steps: [100, 250, 500] },
+  NAME: 'Player Auction',
+  YEAR: '2026',
   BASE_PRICE: 500, // each round can have its own
 };
 
@@ -20,46 +23,66 @@ export const sum = (list) => list.reduce((a, b) => a + b, 0);
 /** Players each team buys in every round, e.g. [1, 2, 1]. Auctions saved by older versions have one per round. */
 export const perTeamOf = (state) => state.perTeam ?? Array(state.playersToBuy ?? RULES.PLAYERS_TO_BUY).fill(1);
 
+/** Names of the rounds as the admin wrote them (without extra rounds such as the Unsold Round). */
+export const roundNamesOf = (state) => state.roundNames ?? roundNames(perTeamOf(state).length);
+
 /** Points every team starts with. */
 export const purseOf = (state) => state.purse ?? RULES.PURSE;
 
 /** Base price of a round. */
 export function basePriceOf(state, round) {
-  const i = roundNames(perTeamOf(state).length).findIndex((r) => catKey(r) === catKey(round));
+  const i = roundNamesOf(state).findIndex((r) => catKey(r) === catKey(round));
   return state.basePrices?.[i] ?? RULES.BASE_PRICE;
 }
 
 /** The settings of this auction, for the rule book. */
 export const rulesOf = (state) => ({
   teamCount: state.teams.length,
+  bids: bidsOf(state),
   perTeam: perTeamOf(state),
   purse: purseOf(state),
-  basePrices: roundNames(perTeamOf(state).length).map((r) => basePriceOf(state, r)),
+  basePrices: roundNamesOf(state).map((r) => basePriceOf(state, r)),
+  names: roundNamesOf(state),
 });
+
+/** Auction name and year, e.g. { name: 'Player Auction', year: '2026', full: 'Player Auction 2026' }. */
+export function titleOf({ name = RULES.NAME, year = RULES.YEAR }) {
+  return { name, year, full: [name, year].filter(Boolean).join(' ') };
+}
 
 /** Players every team buys in the whole auction. */
 export const playersToBuy = (state) => sum(perTeamOf(state));
 
 export const UNSOLD_ROUND = 'Unsold Round';
 
+/** Bid steps: steps[0] below limits[0], steps[1] below limits[1], then steps[2]. */
+export const bidsOf = (state) => state.bids ?? RULES.BIDS;
+
+const stepAt = (amount, { limits, steps }) => steps[amount < limits[0] ? 0 : amount < limits[1] ? 1 : 2];
+
 /** Next valid bid after `amount` (null = no bid yet → base price). */
-export function nextBid(amount, base = RULES.BASE_PRICE) {
-  if (amount == null) return base;
-  if (amount < 2000) return amount + 100;
-  if (amount < 5000) return amount + 250;
-  return amount + 500;
+export function nextBid(amount, base = RULES.BASE_PRICE, bids = RULES.BIDS) {
+  return amount == null ? base : amount + stepAt(amount, bids);
 }
 
 /** Largest valid price that is <= amount, counting the bid steps up from the base price (0 if below it). */
-export function ladderFloor(amount, base = RULES.BASE_PRICE) {
+export function ladderFloor(amount, base = RULES.BASE_PRICE, bids = RULES.BIDS) {
   if (amount < base) return 0;
   let a = base;
-  while (nextBid(a) <= amount) a = nextBid(a);
+  // One jump per price band, so small steps with a large wallet stay fast.
+  for (const limit of [...bids.limits, Infinity]) {
+    if (a >= limit) continue;
+    const step = stepAt(a, bids);
+    const fits = Math.floor((amount - a) / step);
+    const toLimit = Math.ceil((limit - a) / step);
+    if (fits < toLimit) return a + fits * step;
+    a += toLimit * step;
+  }
   return a;
 }
 
 /** True if `amount` is a valid step up from the base price. */
-export const isValidBidAmount = (amount, base = RULES.BASE_PRICE) => amount >= base && ladderFloor(amount, base) === amount;
+export const isValidBidAmount = (amount, base = RULES.BASE_PRICE, bids = RULES.BIDS) => amount >= base && ladderFloor(amount, base, bids) === amount;
 
 /**
  * Money and squad of one team. A team always keeps the base price of every other player it still has
@@ -73,7 +96,7 @@ export function teamStats(state, teamId) {
   const toBuy = sum(perTeam);
   const slots = toBuy - bought.length;
   // Base price of every open slot, round by round.
-  const names = roundNames(perTeam.length);
+  const names = roundNamesOf(state);
   const open = names.flatMap((r, i) => {
     const left = perTeam[i] - bought.filter((p) => catKey(p.round) === catKey(r)).length;
     return Array(Math.max(0, left)).fill({ round: r, base: basePriceOf(state, r) });
@@ -88,8 +111,7 @@ const catKey = (c) => String(c || '').trim().toLowerCase();
 
 /** How many players one team buys in this round. */
 export function roundLimit(state, round) {
-  const perTeam = perTeamOf(state);
-  return perTeam[roundNames(perTeam.length).findIndex((r) => catKey(r) === catKey(round))] ?? 1;
+  return perTeamOf(state)[roundNamesOf(state).findIndex((r) => catKey(r) === catKey(round))] ?? 1;
 }
 
 /**
@@ -131,8 +153,12 @@ export function initialState() {
     players: [],
     rounds: [...ROUND_ORDER],
     perTeam: DEFAULT_PER_TEAM,
+    roundNames: ROUND_ORDER,
     purse: RULES.PURSE,
     basePrices: DEFAULT_PER_TEAM.map(() => RULES.BASE_PRICE),
+    bids: RULES.BIDS,
+    name: RULES.NAME,
+    year: RULES.YEAR,
     roundIndex: 0,
     currentPlayerId: null,
     bidding: false,
@@ -142,26 +168,47 @@ export function initialState() {
   };
 }
 
-/** Build the auction state from imported data. */
-export function createAuction({ teams, players, perTeam = DEFAULT_PER_TEAM, purse = RULES.PURSE, basePrices = perTeam.map(() => RULES.BASE_PRICE) }) {
-  const rounds = roundNames(perTeam.length);
+/** Random order within every round; each round keeps its own places in the list. */
+export function shuffleRounds(players, random = Math.random) {
+  const byRound = new Map();
+  for (const p of players) byRound.set(p.round, [...(byRound.get(p.round) || []), p]);
+  for (const list of byRound.values())
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+  return players.map((p) => byRound.get(p.round).shift());
+}
+
+/**
+ * Build the auction state from the setup. Players come with the standard round names (Captain Round,
+ * Round 1 …); `names` are the names the admin gave those rounds.
+ */
+export function createAuction({ teams, players, perTeam = DEFAULT_PER_TEAM, purse = RULES.PURSE, basePrices = perTeam.map(() => RULES.BASE_PRICE), bids = RULES.BIDS, name = RULES.NAME, year = RULES.YEAR, shuffle = false, names = roundNames(perTeam.length) }) {
+  const standard = roundNames(perTeam.length);
+  const nameOf = (round) => names[standard.indexOf(round)] ?? round;
+  const rounds = [...names];
   // Any unusual round names from the file are added at the end so no player is lost.
-  for (const p of players) if (p.round && !rounds.includes(p.round)) rounds.push(p.round);
+  for (const p of players) if (p.round && !rounds.includes(nameOf(p.round))) rounds.push(p.round);
   return {
     ...initialState(),
     phase: 'auction',
     rounds,
     perTeam,
+    roundNames: names,
     purse,
     basePrices,
+    bids,
+    name,
+    year,
     teams: teams.map((t, i) => ({ id: `t${i}`, name: t.name, mentor: t.mentor || '' })),
-    players: players.map((p, i) => ({
+    players: (shuffle ? shuffleRounds(players) : players).map((p, i) => ({
       id: `p${i}`,
       name: p.name,
       category: p.category || '',
       followUp: p.followUp || '',
-      round: p.round || '',
-      pool: p.round || '',
+      round: nameOf(p.round) || '',
+      pool: nameOf(p.round) || '',
       status: 'pending',
       soldTo: null,
       price: 0,
@@ -183,6 +230,7 @@ export function applyAction(state, action) {
   const ok = (next, lastAction) => ({ state: { ...next, lastAction: lastAction ?? next.lastAction }, error: null });
   const player = currentPlayer(state);
   const base = basePriceOf(state, player?.round);
+  const bids = bidsOf(state);
 
   switch (action.type) {
     case 'NEXT_PLAYER': {
@@ -224,7 +272,7 @@ export function applyAction(state, action) {
       if (block) return fail(block.message);
       if (state.bid && state.bid.teamId === team.id)
         return fail(`${team.name} is already the highest bidder. Select another team.`);
-      const amount = nextBid(state.bid?.amount ?? null, base);
+      const amount = nextBid(state.bid?.amount ?? null, base, bids);
       if (amount < base) return fail('Bid is below base price.');
       if (amount > stats.maxBid)
         return fail(`${team.name} cannot bid ${amount}. Maximum allowed bid is ${stats.maxBid}.`);
@@ -238,7 +286,7 @@ export function applyAction(state, action) {
       const { amount, teamId } = state.bid;
       const team = state.teams.find((t) => t.id === teamId);
       const stats = teamStats(state, teamId);
-      if (amount < base || !isValidBidAmount(amount, base)) return fail('Invalid bid amount.');
+      if (amount < base || !isValidBidAmount(amount, base, bids)) return fail('Invalid bid amount.');
       if (stats.slots <= 0) return fail(`${team.name} squad is already full.`);
       const block = buyBlock(state, teamId, player);
       if (block) return fail(block.message);
@@ -262,8 +310,8 @@ export function applyAction(state, action) {
       const amount = Number(action.amount);
       if (!Number.isFinite(amount) || amount <= 0) return fail('Enter the final price.');
       if (amount < base) return fail(`Price cannot be below base price ${base}.`);
-      if (!isValidBidAmount(amount, base))
-        return fail(`${amount} is not a valid price. Start at ${base} and use steps of 100 below 2,000, 250 below 5,000, then 500.`);
+      if (!isValidBidAmount(amount, base, bids))
+        return fail(`${amount} is not a valid price. Start at ${base} and use steps of ${bids.steps[0]} below ${bids.limits[0]}, ${bids.steps[1]} below ${bids.limits[1]}, then ${bids.steps[2]}.`);
       const stats = teamStats(state, team.id);
       if (stats.slots <= 0) return fail(`${team.name} squad is already full.`);
       const block = buyBlock(state, team.id, player);
@@ -318,3 +366,22 @@ export function applyAction(state, action) {
 
 /** Actions that are recorded in the UNDO history. */
 export const UNDOABLE = new Set(['NEXT_PLAYER', 'START_BIDDING', 'BID', 'SOLD', 'SELL', 'UNSOLD', 'NEXT_ROUND', 'REAUCTION_UNSOLD']);
+
+/** Top numbers of the auction, or null before the first sale. Ties list everyone. */
+export function highlightsOf(state) {
+  const sales = state.players.filter((p) => p.status === 'sold').sort((a, b) => b.price - a.price);
+  if (!sales.length) return null;
+  const teams = state.teams.map((t) => ({ name: t.name, ...teamStats(state, t.id) }));
+  const topSpent = Math.max(...teams.map((t) => t.spent));
+  const mostLeft = Math.max(...teams.map((t) => t.purse));
+  return {
+    sales,
+    topPrice: sales[0].price,
+    topPlayers: sales.filter((p) => p.price === sales[0].price),
+    topSpent,
+    topSpenders: teams.filter((t) => t.spent === topSpent),
+    mostLeft,
+    savers: teams.filter((t) => t.purse === mostLeft),
+    average: Math.round(sum(sales.map((p) => p.price)) / sales.length),
+  };
+}

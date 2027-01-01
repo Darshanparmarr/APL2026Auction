@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, CheckCircle2, Undo2, RotateCcw, Info, SkipForward, Flag, Crown, Minus, Plus, UserX, BookOpen, Radio, WifiOff, LogOut } from 'lucide-react';
+import { ChevronRight, CheckCircle2, Undo2, RotateCcw, Info, SkipForward, Flag, Crown, Minus, Plus, UserX, BookOpen, MonitorPlay, Radio, WifiOff, LogOut } from 'lucide-react';
 import {
-  basePriceOf, buyBlock, currentPlayer, currentRound, ladderFloor, nextBid, pendingInRound, rulesOf, roundPlayers, teamName, teamStats,
+  basePriceOf, bidsOf, buyBlock, currentPlayer, currentRound, ladderFloor, nextBid, pendingInRound, rulesOf, roundPlayers, teamName, teamStats, titleOf,
 } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { ConfirmDialog } from './Modal.jsx';
@@ -10,14 +10,6 @@ import Logo from './Logo.jsx';
 import RuleBookDialog from './RuleBook.jsx';
 import { PlayerAvatar, TeamBadge, CricketBall } from './Avatar.jsx';
 import { AnimatedNumber, RoundBanner, SoldCelebration } from './Effects.jsx';
-
-/** Previous valid price on the bid ladder (never below base price). */
-function prevBid(amount, base) {
-  let a = base;
-  let prev = base;
-  while (a < amount) { prev = a; a = nextBid(a); }
-  return prev;
-}
 
 export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset, onPreview, liveStatus = 'off', onLogout }) {
   const [confirm, setConfirm] = useState(null); // 'sold' | 'unsold' | 'finish'
@@ -41,6 +33,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
 
   const current = live && entry.playerId === player.id ? entry : { teamId: null, price: '' };
   const base = basePriceOf(state, player?.round || round);
+  const bids = bidsOf(state);
   const team = state.teams.find((t) => t.id === current.teamId) || null;
   const teamSt = team ? teamStats(state, team.id) : null;
   // The price is never typed: it starts at the base price and moves only along the bid steps.
@@ -54,7 +47,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
         .map((t) => teamStats(state, t.id).maxBid))
     : 0;
   const maxAllowed = teamSt ? teamSt.maxBid : eligibleMax;
-  const topPrice = ladderFloor(maxAllowed, base); // highest valid ladder price within the limit
+  const topPrice = ladderFloor(maxAllowed, base, bids); // highest valid ladder price within the limit
 
   let priceError = '';
   if (live) {
@@ -63,12 +56,12 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
     else if (!teamSt && price > eligibleMax) priceError = `No team can pay more than ${pts(eligibleMax)}`;
   }
   const canSell = live && team && price > 0 && !priceError;
-  const canRaise = live && topPrice > 0 && nextBid(price) <= topPrice;
+  const canRaise = live && topPrice > 0 && nextBid(price, base, bids) <= topPrice;
   const canLower = live && price > base;
 
   const stepPrice = (dir) => {
     // Next / previous price on the bid steps, never above the highest allowed price.
-    const next = dir > 0 ? Math.min(nextBid(price), topPrice || nextBid(price)) : prevBid(price, base);
+    const next = dir > 0 ? Math.min(nextBid(price, base, bids), topPrice || nextBid(price, base, bids)) : ladderFloor(price - 1, base, bids) || base;
     setEntry({ ...current, playerId: player.id, price: String(next) });
   };
 
@@ -90,7 +83,7 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
     // A blocked team can't be selected; the rejected SELL shows the reason (squad full / same round).
     if (buyBlock(state, t.id, player)) return dispatch({ type: 'SELL', teamId: t.id, amount: base });
     // Keep the price, but bring it down to this team's limit if it is higher.
-    const limit = ladderFloor(teamStats(state, t.id).maxBid, base) || base;
+    const limit = ladderFloor(teamStats(state, t.id).maxBid, base, bids) || base;
     setEntry({ ...current, playerId: player.id, teamId: t.id, price: String(Math.min(price, limit)) });
   };
   const onTeamCardClick = (t) => (live ? selectTeam(t) : setTeamInfo(t));
@@ -121,8 +114,8 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
           <div className="flex items-center gap-3">
             <Logo size="sm" />
             <div className="hidden border-l border-line pl-3 leading-tight sm:block">
-              <div className="font-display text-lg font-bold text-navy">Player Auction</div>
-              <div className="text-sm text-muted">Season 2026</div>
+              <div className="font-display text-lg font-bold text-navy">{titleOf(state).name}</div>
+              {titleOf(state).year && <div className="text-sm text-muted">Season {titleOf(state).year}</div>}
             </div>
           </div>
 
@@ -148,6 +141,12 @@ export default function AuctionScreen({ state, dispatch, undo, canUndo, onReset,
           </div>
 
           <LivePill status={liveStatus} />
+          <a
+            href="/screen" target="_blank" rel="noreferrer" title="Open the big-screen page for a projector"
+            className="flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-navy hover:bg-paper"
+          >
+            <MonitorPlay size={18} /> <span className="hidden md:inline">Big screen</span>
+          </a>
           <button
             onClick={() => setRulesOpen(true)}
             className=" flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-navy hover:bg-paper"

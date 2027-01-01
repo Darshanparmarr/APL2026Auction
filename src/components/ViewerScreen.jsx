@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Crown, Radio, WifiOff, Trophy, Gavel, Users } from 'lucide-react';
-import { basePriceOf, currentPlayer, currentRound, pendingInRound, teamName, teamStats } from '../lib/auction.js';
+import { basePriceOf, currentPlayer, currentRound, pendingInRound, teamName, teamStats, titleOf } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
+import { useCelebrations } from '../lib/celebrate.js';
 import { useLiveFeed } from '../lib/live.js';
 import Logo from './Logo.jsx';
+import Highlights from './Highlights.jsx';
 import Squads from './Squads.jsx';
 import { Modal } from './Modal.jsx';
 import { PlayerAvatar, TeamBadge, CricketBall } from './Avatar.jsx';
@@ -15,23 +17,8 @@ export default function ViewerScreen() {
   const state = feed?.state || null;
   const preview = feed?.preview || null;
 
-  // Celebrate new sales and new rounds (not on the first load).
-  const [sale, setSale] = useState(null);
-  const [banner, setBanner] = useState(null);
+  const { sale, banner, closeSale, closeBanner } = useCelebrations(state);
   const [squadsOpen, setSquadsOpen] = useState(false);
-  const prev = useRef(null);
-  useEffect(() => {
-    if (!state || state.phase === 'import') { prev.current = null; return; }
-    const before = prev.current;
-    prev.current = { sold: new Set(state.players.filter((p) => p.status === 'sold').map((p) => p.id)), round: state.roundIndex };
-    if (!before) return;
-    const fresh = state.players.find((p) => p.status === 'sold' && !before.sold.has(p.id));
-    if (fresh) {
-      const team = state.teams.find((t) => t.id === fresh.soldTo);
-      if (team) setSale({ key: fresh.id, player: fresh, team, price: fresh.price, color: teamColor(state, team.id) });
-    }
-    if (state.phase === 'auction' && state.roundIndex > before.round) setBanner(state.rounds[state.roundIndex]);
-  }, [state]);
 
   if (!state || state.phase === 'import') {
     return (
@@ -56,8 +43,8 @@ export default function ViewerScreen() {
           <div className="flex items-center gap-3">
             <Logo size="sm" />
             <div className="hidden border-l border-line pl-3 leading-tight sm:block">
-              <div className="font-display text-lg font-bold text-navy">Player Auction</div>
-              <div className="text-sm text-muted">Season 2026</div>
+              <div className="font-display text-lg font-bold text-navy">{titleOf(state).name}</div>
+              {titleOf(state).year && <div className="text-sm text-muted">Season {titleOf(state).year}</div>}
             </div>
           </div>
           <div className="flex flex-1 flex-wrap items-center gap-x-6 gap-y-2">
@@ -157,6 +144,8 @@ export default function ViewerScreen() {
           </section>
         )}
 
+        {results && <Highlights state={state} list />}
+
         <section>
           {!results && <h2 className="font-display mb-3 text-2xl font-bold text-navy">Teams</h2>}
           <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))]">
@@ -165,8 +154,8 @@ export default function ViewerScreen() {
         </section>
       </main>
 
-      {sale && <SoldCelebration key={sale.key} sale={sale} onClose={() => setSale(null)} />}
-      {banner && <RoundBanner text={banner} onDone={() => setBanner(null)} />}
+      {sale && <SoldCelebration key={sale.key} sale={sale} onClose={closeSale} />}
+      {banner && <RoundBanner text={banner} onDone={closeBanner} />}
       {squadsOpen && (
         <Modal title="Team squads" onClose={() => setSquadsOpen(false)} wide="xl">
           <Squads heading={false} />

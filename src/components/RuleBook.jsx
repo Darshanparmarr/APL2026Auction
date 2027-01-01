@@ -1,21 +1,21 @@
 import { Users, Wallet, UserX, Gavel, TrendingUp, ShieldAlert, ListOrdered, Trophy } from 'lucide-react';
-import { roundNames, sum } from '../lib/auction.js';
+import { sum } from '../lib/auction.js';
 import { pts } from '../lib/theme.js';
 import { Modal } from './Modal.jsx';
 
 /** "exactly 1 player in every round", or the rounds listed when they differ. */
-function roundShare(perTeam) {
+function roundShare(perTeam, names) {
   const players = (n) => `${n} player${n === 1 ? '' : 's'}`;
   if (perTeam.every((n) => n === perTeam[0])) return `exactly ${players(perTeam[0])} in every round`;
-  return roundNames(perTeam.length).map((r, i) => `${perTeam[i]} in ${r}`).join(', ');
+  return names.map((r, i) => `${perTeam[i]} in ${r}`).join(', ');
 }
 
-function baseText(basePrices) {
+function baseText(basePrices, names) {
   if (basePrices.every((b) => b === basePrices[0])) return <>Every player starts at <b>{pts(basePrices[0])}</b> points.</>;
-  return <>Players start at: <b>{roundNames(basePrices.length).map((r, i) => `${r} ${pts(basePrices[i])}`).join(', ')}</b>.</>;
+  return <>Players start at: <b>{names.map((r, i) => `${r} ${pts(basePrices[i])}`).join(', ')}</b>.</>;
 }
 
-const rulesList = ({ teamCount, perTeam, purse, basePrices }, toBuy = sum(perTeam)) => [
+const rulesList = ({ teamCount, perTeam, purse, basePrices, bids, names }, toBuy = sum(perTeam)) => [
   {
     icon: Users,
     title: 'Teams',
@@ -29,16 +29,16 @@ const rulesList = ({ teamCount, perTeam, purse, basePrices }, toBuy = sum(perTea
   {
     icon: Gavel,
     title: 'Base price',
-    text: baseText(basePrices),
+    text: baseText(basePrices, names),
   },
   {
     icon: TrendingUp,
     title: 'Bid steps',
     text: (
       <span className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-        <span>Below 2,000</span><b>+100</b>
-        <span>2,000 to below 5,000</span><b>+250</b>
-        <span>5,000 and above</span><b>+500</b>
+        <span>Below {pts(bids.limits[0])}</span><b>+{pts(bids.steps[0])}</b>
+        <span>{pts(bids.limits[0])} to below {pts(bids.limits[1])}</span><b>+{pts(bids.steps[1])}</b>
+        <span>{pts(bids.limits[1])} and above</span><b>+{pts(bids.steps[2])}</b>
       </span>
     ),
   },
@@ -50,7 +50,7 @@ const rulesList = ({ teamCount, perTeam, purse, basePrices }, toBuy = sum(perTea
   {
     icon: ListOrdered,
     title: 'Rounds',
-    text: <>Captain Round, then Round 1{perTeam.length > 2 && ` to ${perTeam.length - 1}`}. Each team buys <b>{roundShare(perTeam)}</b>.</>,
+    text: <>{names.length} rounds: {names.join(', ')}. Each team buys <b>{roundShare(perTeam, names)}</b>.</>,
   },
   {
     icon: UserX,

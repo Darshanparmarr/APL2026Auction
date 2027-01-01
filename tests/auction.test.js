@@ -5,10 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import * as XLSX from 'xlsx';
 import {
-  applyAction, basePriceOf, buyBlock, roundConflict, createAuction, nextBid, isValidBidAmount, teamStats, currentRound, pendingInRound, RULES,
+  applyAction, basePriceOf, highlightsOf, ladderFloor, shuffleRounds, titleOf, buyBlock, roundConflict, createAuction, nextBid, isValidBidAmount, teamStats, currentRound, pendingInRound, RULES,
 } from '../src/lib/auction.js';
 import { parseWorkbook, exportResults, normalizeRound, buildTemplate } from '../src/lib/excel.js';
 import { applyUpload, checkSetup, defaultSetup, resizeTeams } from '../src/lib/setup.js';
+import { compareWithLive } from '../src/lib/sync.js';
 import { buildSampleWorkbook } from '../scripts/make-sample.js';
 
 let passed = 0;
@@ -65,6 +66,13 @@ test('sample file parsed', () => {
   assert.equal(data.players[34].round, 'Round 6');
   assert.equal(data.players[1].followUp, 'Follow 2');
   assert.deepEqual(data.warnings, []);
+});
+test('the built-in list loads fast although its sheet claims a million rows', () => {
+  const t = Date.now();
+  const d = parseWorkbook(fs.readFileSync(new URL('../sample/Sample APL Data 2026.xlsx', import.meta.url)));
+  assert.equal(d.players.length, 35);
+  assert.equal(d.teams.length, 5);
+  assert.ok(Date.now() - t < 1500, `took ${Date.now() - t} ms`);
 });
 test('round names normalised', () => {
   assert.equal(normalizeRound('captain'), 'Captain Round');
@@ -428,7 +436,7 @@ test('players whose name starts with "Sr" are not mistaken for a header', () => 
   assert.deepEqual(parseWorkbook(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })).players.map((p) => p.name), ['Sridhar Rao', 'Snoj']);
 });
 test('auctions saved before rounds were configurable still use 7 players', () => {
-  const { perTeam, purse, basePrices, ...old } = createAuction(data);
+  const { perTeam, purse, basePrices, roundNames, ...old } = createAuction(data);
   assert.equal(teamStats(old, 't0').slots, 7);
   assert.equal(teamStats(old, 't0').maxBid, 7000);
   assert.equal(teamStats({ ...old, playersToBuy: 4 }, 't0').slots, 4);
@@ -446,6 +454,87 @@ test('a team can buy exactly its share of a round', () => {
   t.ok('NEXT_PLAYER'); t.ok('SELL', { teamId: 't0', amount: 500 });
   t.ok('NEXT_PLAYER');
   assert.match(t.do('SELL', { teamId: 't0', amount: 500 }), /already bought 2 players in Captain Round \(Player 1, Player 2\)/);
+});
+
+console.log('Bid steps, order, highlights, resume');
+test('ladderFloor agrees with walking the steps one by one', () => {
+  for (const bids of [RULES.BIDS, { limits: [1000, 3000], steps: [70, 300, 1100] }, { limits: [100, 200], steps: [5, 7, 9] }])
+    for (const base of [50, 500, 950, 1999, 6000])
+      for (let x = 0; x < 9000; x += 37) {
+        let a = base;
+        while (nextBid(a, base, bids) <= x) a = nextBid(a, base, bids);
+        assert.equal(ladderFloor(x, base, bids), x < base ? 0 : a, `${x} from ${base}`);
+      }
+});
+test('custom bid steps are enforced', () => {
+  const s = session({ ...data, bids: { limits: [1000, 3000], steps: [50, 200, 1000] } });
+  s.ok('NEXT_PLAYER');
+  assert.match(s.do('SELL', { teamId: 't0', amount: 1100 }), /steps of 50 below 1000, 200 below 3000, then 1000/);
+  s.ok('SELL', { teamId: 't0', amount: 1200 });
+  const check = (bids) => checkSetup({ teams: data.teams, players: data.players, perTeam: ones(7), bids }).problems.join();
+  assert.match(check({ limits: [2000, 5000], steps: [0, 250, 500] }), /at least 1/);
+  assert.match(check({ limits: [5000, 2000], steps: [100, 250, 500] }), /higher price/);
+});
+test('random order only moves players within their round', () => {
+  const mixed = shuffleRounds(data.players);
+  assert.deepEqual(mixed.map((p) => p.round), data.players.map((p) => p.round));
+  assert.deepEqual(mixed.map((p) => p.name).sort(), data.players.map((p) => p.name).sort());
+  assert.deepEqual(shuffleRounds(data.players, () => 0).slice(0, 5).map((p) => p.name), [1, 2, 3, 4, 0].map((i) => data.players[i].name));
+});
+test('highlights list ties, and are empty before the first sale', () => {
+  const s = session(data);
+  assert.equal(highlightsOf(s.state), null);
+  for (const [i, amount] of [900, 900, 500].entries()) { s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, i), amount }); }
+  const h = highlightsOf(s.state);
+  assert.equal(h.topPrice, 900);
+  assert.equal(h.topPlayers.length, 2);
+  assert.equal(h.average, 767);
+  assert.deepEqual(h.savers.map((t) => t.name), ['Team Delta', 'Team Echo']);
+});
+test('auction name and year', () => {
+  assert.equal(titleOf({}).full, 'Player Auction 2026');
+  assert.equal(titleOf(createAuction({ ...data, name: 'Jatan Cup', year: '' })).full, 'Jatan Cup');
+});
+test('opening the admin page never overwrites a different live auction', () => {
+  const a = { ...createAuction(data), id: 'a' };
+  const a2 = { ...a, roundIndex: 1 };
+  const b = { ...a, id: 'b' };
+  const empty = { phase: 'import' };
+  const at = (state) => ({ state, at: 100 });
+  assert.equal(compareWithLive({ local: empty, feed: at(a) }), 'resume');
+  assert.equal(compareWithLive({ local: empty, feed: { state: null } }), 'ok');
+  assert.equal(compareWithLive({ local: a, savedAt: 1, feed: at(a) }), 'ok');
+  assert.equal(compareWithLive({ local: a2, savedAt: 200, feed: at(a) }), 'ok'); // made while offline
+  assert.equal(compareWithLive({ local: a, savedAt: 50, feed: at(a2) }), 'choose'); // other device went on
+  assert.equal(compareWithLive({ local: b, savedAt: 200, feed: at(a) }), 'choose');
+  assert.equal(compareWithLive({ local: b, savedAt: 200, feed: at(a), startedHere: true }), 'choose');
+  assert.equal(compareWithLive({ local: b, savedAt: 200, feed: at(empty) }), 'choose'); // practice auction
+  assert.equal(compareWithLive({ local: b, savedAt: 200, feed: at(empty), startedHere: true }), 'ok');
+});
+
+test('renamed rounds work in the template, upload, rules and auction', () => {
+  const names = ['Gold 2', 'Round 2', 'Final Picks'];
+  const perTeam = [1, 2, 1];
+  const wb = buildTemplate({ teams: makeTeams(2), perTeam, names });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets.Players, { defval: '' });
+  assert.deepEqual(rows.map((r) => r['Auction Round']), ['Gold 2', 'Gold 2', 'Round 2', 'Round 2', 'Round 2', 'Round 2', 'Final Picks', 'Final Picks']);
+  rows.forEach((r, i) => { r['Player Name'] = `N${i}`; });
+  wb.Sheets.Players = XLSX.utils.json_to_sheet(rows);
+  const d = parseWorkbook(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), names);
+  // Standard names inside the setup: "Round 2" is the admin's name for the second round.
+  assert.deepEqual([...new Set(d.players.map((p) => p.round))], ['Captain Round', 'Round 1', 'Round 2']);
+  assert.deepEqual(checkSetup({ ...d, perTeam, names }), { problems: [], warnings: [] });
+  const s = session({ ...d, perTeam, names, basePrices: [1000, 500, 200] });
+  assert.deepEqual(s.state.rounds, names);
+  assert.equal(basePriceOf(s.state, 'Final Picks'), 200);
+  for (const k of perTeam) {
+    for (let j = 0; j < 2 * k; j++) { s.ok('NEXT_PLAYER'); s.ok('SELL', { teamId: T(s, j % 2), amount: 1000 }); }
+    s.ok('NEXT_ROUND');
+  }
+  assert.equal(s.state.phase, 'results');
+  assert.equal(teamStats(s.state, 't0').slots, 0);
+  assert.match(checkSetup({ ...d, perTeam, names: ['A', 'a ', ''] }).problems.join(), /needs a name.*must be different/);
+  assert.match(checkSetup({ ...d, perTeam, names: ['A', 'B', 'unsold round'] }).problems.join(), /re-auction/);
 });
 
 console.log(`\n${passed} tests passed${process.exitCode ? ', SOME FAILED' : ''}`);

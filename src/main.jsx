@@ -3,11 +3,12 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.jsx';
 import LoginScreen from './components/LoginScreen.jsx';
+import BigScreen from './components/BigScreen.jsx';
 import ViewerScreen from './components/ViewerScreen.jsx';
 import { forgetLogin, savedLogin } from './lib/live.js';
 
-// /admin → auctioneer (login), everything else → live viewer page.
-const isAdminPage = window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/admin';
+// /admin → auctioneer (login), /screen → projector, everything else → live viewer page.
+const page = window.location.pathname.replace(/\/+$/, '').toLowerCase();
 
 function Admin() {
   const [creds, setCreds] = useState(savedLogin);
@@ -19,6 +20,6 @@ function Admin() {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {isAdminPage ? <Admin /> : <ViewerScreen />}
+    {page === '/admin' ? <Admin /> : page === '/screen' ? <BigScreen /> : <ViewerScreen />}
   </StrictMode>,
 );

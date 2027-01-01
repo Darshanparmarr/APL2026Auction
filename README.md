@@ -17,6 +17,9 @@ For the auction day you can also run `npm run build` and then `npm run preview`.
    - set the **number of teams** (2–12) and **number of rounds** (2–15, including the Captain Round), and type the team and mentor names;
    - set the **players in each round** (in steps of the team count: with 5 teams, 10 players means every team buys 2 in that round) or click **Add round**. A team buys at most 15 players in total;
    - set the **wallet** of every team and the **base price**, for all rounds together or for each round;
+   - set the **auction name and year**, the **bid steps**, and **random player order** (shuffled within each round when the auction starts);
+   - **rename any round**; the template and the rule book use your names;
+   - click a player in the list to edit or delete, or use **Add player**;
    - click **Download template**: an Excel file with one row per player needed, rounds and teams already filled in;
    - fill in the players and click **Upload filled Excel**. The setup is saved in this browser.
 
@@ -28,10 +31,14 @@ For the auction day you can also run `npm run build` and then `npm run preview`.
 
 **UNDO** reverses the last action (sale, next player, next round), including purse and squad changes. Clicking a team card when no player is on stage (or the ⓘ icon at any time) shows that team's squad.
 
+**Big screen:** open `/screen` on the projector laptop (or **Big screen** in the admin header). It shows the live feed, so the admin must be logged in and online.
+
+**Another device:** log in at `/admin` there and press **RESUME HERE**. Close the admin page on the old device first. Undo starts fresh on the new device. If a browser holds a different auction from the live one, the page asks which to keep before it publishes anything.
+
 ## Rules enforced
 
 Teams and rounds as set by the admin (default 5 teams, 7 rounds) · wallet as set by the admin (default 10,000 points each) · 1 retained mentor + its purchased players · base price per round (default 500) ·
-increments +100 below 2,000, +250 below 5,000, then +500 ·
+increments bid steps as set by the admin (default +100 below 2,000, +250 below 5,000, then +500) ·
 Max bid = purse − base prices of the players still to buy after this one ·
 a fixed number of players per round per team, one by default (teams that have bought their share of the round are greyed out).
 The final price must be a valid step on the ladder and within the team's max bid.

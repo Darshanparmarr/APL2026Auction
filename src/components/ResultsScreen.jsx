@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Undo2, RotateCcw, Repeat, Crown, CheckCircle2, AlertTriangle, Trophy } from 'lucide-react';
+import { Download, Undo2, RotateCcw, Repeat, Crown, CheckCircle2, AlertTriangle, Trophy, Image } from 'lucide-react';
 import { teamStats } from '../lib/auction.js';
 import { exportResults } from '../lib/excel.js';
 import { pts, teamColor } from '../lib/theme.js';
+import { downloadSquadImage } from '../lib/squadImage.js';
+import Highlights from './Highlights.jsx';
 import { ConfirmDialog } from './Modal.jsx';
 import { PlayerAvatar, TeamBadge } from './Avatar.jsx';
 import Logo from './Logo.jsx';
@@ -65,6 +67,8 @@ export default function ResultsScreen({ state, dispatch, undo, canUndo, onReset 
           )}
         </div>
 
+        <div className="mb-6"><Highlights state={state} list /></div>
+
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,16.5rem),1fr))]">
           {state.teams.map((t, ti) => {
             const st = teamStats(state, t.id);
@@ -110,6 +114,9 @@ export default function ResultsScreen({ state, dispatch, undo, canUndo, onReset 
                     <div className="font-display num text-2xl font-extrabold text-navy2">{pts(st.purse)}</div>
                   </div>
                 </div>
+                <button onClick={() => downloadSquadImage(state, t)} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-line font-semibold text-navy hover:bg-paper">
+                  <Image size={18} /> Download squad image
+                </button>
               </article>
             );
           })}

@@ -1,7 +1,9 @@
 import * as XLSX from 'xlsx';
-import { roundNames, sum, teamStats } from './auction.js';
+import { roundNames, sum, teamStats, titleOf } from './auction.js';
 
 const clean = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+/** Without the characters Windows does not allow in file names. */
+export const safeFileName = (v) => clean(v).replace(/[\\/:*?"<>|]/g, '').trim() || 'Auction';
 const key = (v) => clean(v).toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** Turn "captain", "R1", "Round-2", 3 ... into the standard round names. */
@@ -16,6 +18,17 @@ export function normalizeRound(v) {
 
 const isRoundLabel = (v) => /^(captain(\s*round)?|round\s*[-:]?\s*\d+|r\s*\d+)$/i.test(clean(v));
 const isMentorWord = (v) => /mentor|retain/i.test(clean(v));
+
+/**
+ * Shrink the sheet's range to the cells that exist. Excel often saves a range of a million empty rows
+ * (when a whole column was formatted), which would freeze the page for seconds.
+ */
+function trimRange(ws) {
+  const cells = Object.keys(ws).filter((k) => k[0] !== '!').map(XLSX.utils.decode_cell);
+  if (!cells.length) return ws;
+  const end = cells.reduce((m, c) => ({ r: Math.max(m.r, c.r), c: Math.max(m.c, c.c) }), { r: 0, c: 0 });
+  return { ...ws, '!ref': XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: end }) };
+}
 
 /** Work out which column holds what, from a header row. */
 function mapColumns(row) {
@@ -45,9 +58,15 @@ function findHeader(rows) {
 
 /**
  * Read the workbook and return { teams:[{name,mentor}], players:[{name,category,followUp,round}], warnings:[] }.
+ * `names` are the admin's own round names; players always come back with the standard names
+ * (Captain Round, Round 1 …), so a round can be renamed without touching the players.
  * Works with a players sheet plus (optionally) a separate teams/mentors sheet.
  */
-export function parseWorkbook(arrayBuffer) {
+export function parseWorkbook(arrayBuffer, names = []) {
+  const standard = roundNames(names.length || 1);
+  const ownName = (v) => names.findIndex((n) => clean(n) && clean(n).toLowerCase() === clean(v).toLowerCase());
+  const toRound = (v) => standard[ownName(v)] ?? normalizeRound(v);
+  const isLabel = (v) => ownName(v) >= 0 || isRoundLabel(v);
   const wb = XLSX.read(arrayBuffer, { type: 'array' });
   const teams = new Map(); // name -> {name, mentor}
   const players = [];
@@ -64,13 +83,13 @@ export function parseWorkbook(arrayBuffer) {
 
   for (const sheetName of wb.SheetNames) {
     const rows = XLSX.utils
-      .sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '', blankrows: false })
+      .sheet_to_json(trimRange(wb.Sheets[sheetName]), { header: 1, defval: '', blankrows: false })
       .map((r) => r.map(clean));
     if (!rows.length) continue;
     const { index, cols } = findHeader(rows);
     if (index < 0) continue;
     const body = rows.slice(index + 1);
-    const sheetRound = isRoundLabel(sheetName) ? normalizeRound(sheetName) : '';
+    const sheetRound = isLabel(sheetName) ? toRound(sheetName) : '';
     const sheetIsTeams = /team|mentor|franchise/i.test(sheetName);
 
     // A sheet listing teams (Team + Mentor, no player names, or explicitly a teams sheet).
@@ -89,8 +108,8 @@ export function parseWorkbook(arrayBuffer) {
     for (const r of body) {
       const filled = r.filter(Boolean);
       // Section header rows like "ROUND 1" inside the sheet.
-      if (filled.length === 1 && isRoundLabel(filled[0])) {
-        sectionRound = normalizeRound(filled[0]);
+      if (filled.length === 1 && isLabel(filled[0])) {
+        sectionRound = toRound(filled[0]);
         continue;
       }
       const name = r[cols.name];
@@ -114,7 +133,7 @@ export function parseWorkbook(arrayBuffer) {
         name,
         category,
         followUp: cols.followUp !== undefined ? r[cols.followUp] : '',
-        round: normalizeRound(roundRaw) || sectionRound || sheetRound,
+        round: toRound(roundRaw) || sectionRound || sheetRound,
       });
     }
   }
@@ -147,8 +166,8 @@ export function parseWorkbook(arrayBuffer) {
  * Blank player list for the admin's setup: one row per player needed in every round, with the round
  * already filled in, plus the teams. parseWorkbook reads it back once the names are typed in.
  */
-export function buildTemplate({ teams, perTeam }) {
-  const rows = roundNames(perTeam.length).flatMap((round, i) => Array(teams.length * perTeam[i]).fill(round)).map((round, i) => (
+export function buildTemplate({ teams, perTeam, names = roundNames(perTeam.length) }) {
+  const rows = names.flatMap((round, i) => Array(teams.length * perTeam[i]).fill(round)).map((round, i) => (
     { 'Sr No': i + 1, 'Player Name': '', Category: '', 'Follow Up Name': '', 'Auction Round': round }
   ));
   const wb = XLSX.utils.book_new();
@@ -166,7 +185,7 @@ export function downloadTemplate(setup) {
 }
 
 /** Build and download the final results workbook. */
-export function exportResults(state, fileName = 'APL Auction 2026 - Final Results.xlsx') {
+export function exportResults(state, fileName = `${safeFileName(titleOf(state).full)} - Final Results.xlsx`) {
   const wb = XLSX.utils.book_new();
   const roundOf = (p) => p.round + (p.pool !== p.round ? ' (re-auction)' : '');
 

@@ -1,5 +1,5 @@
-// Admin setup before the auction: wallet, base prices, teams, rounds, players per round and the player list.
-import { DEFAULT_PER_TEAM, RULES, roundNames, sum } from './auction.js';
+// Admin setup before the auction: name, bid steps, player order, wallet, base prices, teams, rounds, players per round and the player list.
+import { DEFAULT_PER_TEAM, RULES, UNSOLD_ROUND, roundNames, sum } from './auction.js';
 import { pts } from './theme.js';
 
 const SETUP_KEY = 'apl-auction-setup';
@@ -9,24 +9,27 @@ export const LIMITS = { teams: [2, 12], rounds: [2, 15], squad: 15, purse: [1, 1
 
 const basePrices = (perTeam) => perTeam.map(() => RULES.BASE_PRICE);
 
+const SETTINGS = { name: RULES.NAME, year: RULES.YEAR, bids: RULES.BIDS, shuffle: false, purse: RULES.PURSE };
+
 /**
- * { teamCount, perTeam, purse, basePrices, teams: [{ name, mentor }], players, warnings, fileName }
+ * { name, year, bids, shuffle, teamCount, perTeam, purse, basePrices, teams: [{ name, mentor }], players, warnings, fileName }
  * perTeam = players each team buys in every round, so a round has teamCount × perTeam[i] players.
+ * roundNames = the admin's own names. Players keep the standard names (Captain Round, Round 1 …) until the start.
  * basePrices = base price of every round.
  * players = null means the built-in list. `teams` may be longer than teamCount, so names
  * are not lost when the admin lowers the number and raises it again.
  */
 export function defaultSetup(data) {
-  return { teamCount: data.teams.length, perTeam: DEFAULT_PER_TEAM, purse: RULES.PURSE, basePrices: basePrices(DEFAULT_PER_TEAM), teams: data.teams, players: null, warnings: [], fileName: '' };
+  return { ...SETTINGS, teamCount: data.teams.length, perTeam: DEFAULT_PER_TEAM, roundNames: roundNames(DEFAULT_PER_TEAM.length), basePrices: basePrices(DEFAULT_PER_TEAM), teams: data.teams, players: null, warnings: [], fileName: '' };
 }
 
 export function loadSetup() {
   try {
     const s = JSON.parse(localStorage.getItem(SETUP_KEY));
     if (!(s?.teams?.length >= s?.teamCount)) return null;
-    // Setups saved by older versions have no players per round, wallet or base prices: use the defaults.
+    // Setups saved by older versions miss the newer settings: use the defaults.
     const perTeam = s.perTeam ?? (s.roundCount ? Array(s.roundCount).fill(1) : null);
-    return perTeam && { purse: RULES.PURSE, basePrices: basePrices(perTeam), ...s, perTeam };
+    return perTeam && { ...SETTINGS, basePrices: basePrices(perTeam), roundNames: roundNames(perTeam.length), ...s, perTeam };
   } catch { return null; }
 }
 
@@ -50,10 +53,17 @@ export function teamNameProblems(teams) {
 }
 
 /** problems stop the auction from starting; warnings do not. */
-export function checkSetup({ teams, players, perTeam, purse = RULES.PURSE, basePrices: bases = basePrices(perTeam) }) {
+export function checkSetup({ teams, players, perTeam, purse = RULES.PURSE, basePrices: bases = basePrices(perTeam), bids = RULES.BIDS, name = RULES.NAME, names = roundNames(perTeam.length) }) {
   const problems = teamNameProblems(teams);
   const warnings = [];
   if (teams.some((t) => !t.mentor.trim())) problems.push('Every team needs a mentor name.');
+  if (!name.trim()) problems.push('The auction needs a name.');
+  if (bids.steps.some((n) => !(n >= 1))) problems.push('Every bid step must be at least 1.');
+  if (!(bids.limits[0] >= 1 && bids.limits[1] > bids.limits[0])) problems.push('The second bid step must end at a higher price than the first.');
+  const keys = names.map((n) => n.trim().toLowerCase());
+  if (keys.some((k) => !k)) problems.push('Every round needs a name.');
+  if (new Set(keys.filter(Boolean)).size !== keys.filter(Boolean).length) problems.push('Round names must be different.');
+  if (keys.includes(UNSOLD_ROUND.toLowerCase())) problems.push(`"${UNSOLD_ROUND}" is used for the re-auction. Choose another round name.`);
   const [min, max] = LIMITS.purse;
   const needed = sum(perTeam.map((n, i) => n * bases[i]));
   if (!(purse >= min && purse <= max)) problems.push(`The wallet must be between ${pts(min)} and ${pts(max)} points.`);
@@ -65,7 +75,7 @@ export function checkSetup({ teams, players, perTeam, purse = RULES.PURSE, baseP
   const other = [...new Set(players.map((p) => p.round).filter((r) => !rounds.includes(r)))];
   if (other.length) problems.push(`The player list has rounds that are not in this auction: ${other.join(', ')}.`);
   // Each team buys a fixed number per round, so extra players could never be sold.
-  const counts = rounds.map((r, i) => ({ r, has: players.filter((p) => p.round === r).length, needs: teams.length * perTeam[i] }));
+  const counts = rounds.map((r, i) => ({ r: names[i], has: players.filter((p) => p.round === r).length, needs: teams.length * perTeam[i] }));
   const list = (items) => items.map(({ r, has, needs }) => `${r} (${has} of ${needs})`).join(', ');
   const over = counts.filter((c) => c.has > c.needs);
   const under = counts.filter((c) => c.has < c.needs);

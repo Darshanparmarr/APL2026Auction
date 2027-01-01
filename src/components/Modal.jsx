@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
-export function Modal({ title, onClose, children, wide = false }) {
+export function Modal({ title, onClose, children, wide = false, closable = true }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -9,7 +9,7 @@ export function Modal({ title, onClose, children, wide = false }) {
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-navy3/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-40 m-0 flex items-end justify-center bg-navy3/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
       <div
         className={`card max-h-[92dvh] w-full animate-reveal overflow-auto rounded-b-none p-5 sm:rounded-b-[1.25rem] sm:p-7 ${wide === 'xl' ? 'sm:max-w-6xl' : wide ? 'sm:max-w-3xl' : 'sm:max-w-xl'}`}
         onClick={(e) => e.stopPropagation()}
@@ -19,9 +19,11 @@ export function Modal({ title, onClose, children, wide = false }) {
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <h2 className="font-display text-3xl font-extrabold leading-tight text-navy2 sm:text-4xl">{title}</h2>
-          <button onClick={onClose} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-paper hover:text-navy" aria-label="Close">
-            <X size={26} />
-          </button>
+          {closable && (
+            <button onClick={onClose} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-paper hover:text-navy" aria-label="Close">
+              <X size={26} />
+            </button>
+          )}
         </div>
         {children}
       </div>
