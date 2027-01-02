@@ -38,6 +38,12 @@ For the auction day you can also run `npm run build` and then `npm run preview`.
 
 **Another device:** log in at `/admin` there and press **RESUME HERE**. Close the admin page on the old device first. Undo starts fresh on the new device. If a browser holds a different auction from the live one, the page asks which to keep before it publishes anything.
 
+## Player cards (viewer page)
+
+Players, captains and mentors make their own image for WhatsApp: **Create my card** on the viewer page, or the direct link `/?card` for the group message. They find their name, add a photo, pick one of 10 designs and share it (status 1080 × 1920, profile photo 1080 × 1080). Photos are never uploaded.
+
+Before an auction the names come from `src/lib/squads.js` (no prices); once an auction runs, from its sold players and mentors, with prices. The league name and season on the cards are the auction name and year from the setup; until the admin changes the name, they come from `LEAGUE` in `src/lib/cards/people.js`. Designs are in `src/lib/cards/designs.js`.
+
 ## Rules enforced
 
 Teams and rounds as set by the admin (default 5 teams, 7 rounds) · wallet as set by the admin (default 10,000 points each) · 1 retained mentor + its purchased players · base price per round (default 500) ·

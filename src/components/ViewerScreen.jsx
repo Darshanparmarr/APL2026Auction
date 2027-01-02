@@ -1,10 +1,13 @@
-import { useState } from 'react';
-import { Crown, Radio, WifiOff, Trophy, Gavel, Users, ListFilter } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Crown, Radio, WifiOff, Trophy, Gavel, Users, ListFilter, IdCard } from 'lucide-react';
 import { basePriceOf, currentPlayer, currentRound, lotOf, pendingInRound, teamName, teamStats, titleOf } from '../lib/auction.js';
 import { pts, teamColor } from '../lib/theme.js';
 import { useCelebrations } from '../lib/celebrate.js';
 import { useLiveFeed } from '../lib/live.js';
+import { peopleOf } from '../lib/cards/people.js';
 import Logo from './Logo.jsx';
+import CardInvite from './CardInvite.jsx';
+import CardStudio, { useCardPage } from './CardStudio.jsx';
 import Highlights from './Highlights.jsx';
 import PlayersDialog from './PlayersDialog.jsx';
 import Squads from './Squads.jsx';
@@ -24,10 +27,14 @@ export default function ViewerScreen() {
   const [squadsOpen, setSquadsOpen] = useState(false);
   const [playersOpen, setPlayersOpen] = useState(false);
   const [teamInfo, setTeamInfo] = useState(null);
+  const people = useMemo(() => peopleOf(state), [state]);
+  const card = useCardPage();
+  // Until the first answer arrives we do not know which teams are the right ones.
+  const studio = card.open && <CardStudio people={people} loading={!feed && !error} onClose={card.close} />;
 
   if (!state || state.phase === 'import') {
     return (
-<PreAuction />
+      <PreAuction people={people} onCard={card.show}>{studio}</PreAuction>
     );
   }
 
@@ -73,6 +80,9 @@ export default function ViewerScreen() {
               <div className="font-display num text-xl font-bold text-navy">{sold}/{state.players.length}</div>
             </div>
           </div>
+          <button onClick={card.show} title="Create my card" aria-label="Create my card" className={`${results ? 'flex' : 'hidden sm:flex'} min-h-10 items-center gap-1.5 rounded-xl bg-orange/15 px-2.5 text-sm font-bold text-[#9A4508] hover:bg-orange/25`}>
+            <IdCard size={18} /> <span className="hidden sm:inline">My card</span>
+          </button>
           <button onClick={() => setPlayersOpen(true)} title="All players" aria-label="Players" className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-navy hover:bg-paper">
             <ListFilter size={18} /> <span className="hidden sm:inline">Players</span>
           </button>
@@ -152,6 +162,7 @@ export default function ViewerScreen() {
           </section>
         )}
 
+        {results && <CardInvite people={people} title="The auction is over!" onStart={card.show} />}
         {results && <Highlights state={state} list />}
 
         <TeamsBoard
@@ -160,8 +171,9 @@ export default function ViewerScreen() {
         />
       </main>
 
-      {sale && <SoldCelebration key={sale.key} sale={sale} onClose={closeSale} />}
-      {banner && <RoundBanner text={banner} onDone={closeBanner} />}
+      {studio}
+      {!card.open && sale && <SoldCelebration key={sale.key} sale={sale} onClose={closeSale} />}
+      {!card.open && banner && <RoundBanner text={banner} onDone={closeBanner} />}
       {playersOpen && <PlayersDialog state={state} onClose={() => setPlayersOpen(false)} />}
       {teamInfo && <TeamDialog state={state} team={teamInfo} onClose={() => setTeamInfo(null)} />}
       {squadsOpen && (
@@ -219,7 +231,7 @@ function Mini({ label, value, accent }) {
 }
 
 /** Before the auction starts: every team and every player, from the built-in Excel file. */
-function PreAuction() {
+function PreAuction({ people, onCard, children }) {
   return (
     <div className="min-h-dvh pb-10">
       <section className="relative overflow-hidden bg-white py-8">
@@ -230,8 +242,10 @@ function PreAuction() {
         <div className="streak absolute inset-x-0 bottom-0 h-1" />
       </section>
       <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
+        <CardInvite people={people} title="The teams are ready!" onStart={onCard} />
         <Squads />
       </main>
+      {children}
     </div>
   );
 }

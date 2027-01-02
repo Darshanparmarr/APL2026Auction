@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Crown, Users, UserPlus } from 'lucide-react';
+import { Crown, Search, Users, UserPlus } from 'lucide-react';
 import { SQUADS, EXTRAS } from '../lib/squads.js';
 import { TEAM_COLORS } from '../lib/theme.js';
 import { PlayerAvatar, TeamBadge } from './Avatar.jsx';

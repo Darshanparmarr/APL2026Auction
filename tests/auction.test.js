@@ -14,6 +14,7 @@ import { colorAt } from '../src/lib/theme.js';
 import { packHistory, unpackHistory } from '../src/lib/history.js';
 import { listPlayers, listTeams, parseTeamList, shortList, splitBuyers } from '../src/lib/lists.js';
 import { compareWithLive } from '../src/lib/sync.js';
+import { findPeople, peopleOf, wordsOf } from '../src/lib/cards/people.js';
 import { buildSampleWorkbook } from '../scripts/make-sample.js';
 
 let passed = 0;
@@ -639,6 +640,35 @@ test('pasted team lists', () => {
   ]);
   assert.equal(shortList(['a', 'b', 'c', 'd']), 'a, b, c, d');
   assert.equal(shortList(['a', 'b', 'c', 'd', 'e']), 'a, b, c and 2 more');
+});
+
+test('player cards: fixed squads before the auction', () => {
+  const people = peopleOf(null);
+  assert.equal(people.length, 50); // 6 teams of 8, and 2 extra players
+  assert.equal(new Set(people.map((p) => p.key)).size, 50);
+  const [veer] = findPeople(people, 'veer sukrut');
+  assert.equal(veer.role, 'Captain');
+  assert.equal(veer.price, null);
+  assert.equal(veer.mates.length, 7);
+  assert.ok(!veer.mates.some((m) => m.name === veer.name));
+  assert.deepEqual(findPeople(people, 'aman makwana')[0].mates, []);
+  assert.ok(people.every((p) => !/null|undefined/.test(Object.values(wordsOf(p)).join())));
+});
+
+test('player cards: teams and prices of the auction', () => {
+  const teams = [{ name: 'Kings', mentor: 'Amit' }, { name: 'Lions', mentor: 'Ravi' }];
+  const players = ['Captain Round', 'Round 1'].flatMap((round) => [1, 2].map((n) => ({ name: `${round} ${n}`, category: '', followUp: '', round })));
+  const fresh = createAuction({ teams, players, perTeam: [1, 1], name: 'My League', year: '11' });
+  const sell = (p, soldTo, price) => ({ ...p, status: 'sold', soldTo, price });
+  const [a, b, c, d] = fresh.players;
+  const state = { ...fresh, phase: 'results', players: [sell(a, fresh.teams[0].id, 1200), sell(b, fresh.teams[1].id, 500), sell(c, fresh.teams[0].id, 700), { ...d, status: 'unsold' }] };
+  const people = peopleOf(state);
+  assert.equal(people.length, 5); // 2 mentors + 3 sold; unsold players have no team
+  const captain = people.find((p) => p.name === a.name);
+  assert.equal(captain.role, 'Captain');
+  assert.deepEqual(captain.mates.map((m) => m.role), ['Mentor', 'Player']);
+  assert.equal(wordsOf(captain).value, '1,200 points');
+  assert.equal(wordsOf(captain).league, 'My League · Season 11');
 });
 
 console.log(`\n${passed} tests passed${process.exitCode ? ', SOME FAILED' : ''}`);

@@ -5,6 +5,10 @@
 @import "@fontsource/saira-semi-condensed/600.css";
 @import "@fontsource/saira-semi-condensed/700.css";
 @import "@fontsource/saira-semi-condensed/800.css";
+/* Lettering of the player cards. Phones download these only when a card uses them. */
+@import "@fontsource/bangers/400.css";
+@import "@fontsource/kaushan-script/400.css";
+@import "@fontsource/rozha-one/400.css";
 @import "tailwindcss";
 
 /* Short screens (laptops with browser zoom, projectors at low resolution). */
