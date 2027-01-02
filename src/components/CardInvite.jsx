@@ -6,12 +6,12 @@ import { ADJUST, loadFonts, loadLogo } from '../lib/cards/kit.js';
 const STEPS = [
   [Search, 'Find your name', 'Players, captains and mentors are all there.'],
   [Camera, 'Add your photo', 'It stays only on your phone.'],
-  [Palette, 'Pick a design', 'Front page, comic, stadium, royal and more.'],
+  [Palette, 'Pick a design', 'Ten cricket designs: stadium, red ball, jersey and more.'],
   [Send, 'Share to WhatsApp', 'Put it on your status, or save it as your profile photo.'],
 ];
 const FAN = [
   { design: 'comic', turn: '-rotate-[11deg] -translate-x-[62%] translate-y-[5%]' },
-  { design: 'royal', turn: 'rotate-[11deg] translate-x-[62%] translate-y-[5%]' },
+  { design: 'leather', turn: 'rotate-[11deg] translate-x-[62%] translate-y-[5%]' },
   { design: 'strike', turn: 'z-10 scale-110' },
 ];
 

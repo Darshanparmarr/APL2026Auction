@@ -305,3 +305,65 @@ export function squad(c, m, { x, y, w, h, ink, accent, font = FONTS.text, weight
     text(c, lead ? `${p.name} (${p.role})` : p.name, px + s * 0.8, py, { size: s, font, weight: lead ? '700' : weight, fill: lead ? accent : ink, max: colW - s * 1.3, base: 'middle' });
   });
 }
+
+/* ---------- Cricket pieces. (x, y) is the middle; angle 0 = upright. ---------- */
+
+const WOOD = ['#F3D9A4', '#DDB06B', '#A8763A'];
+/** A bat, `h` long, handle up. ink = draw it in one colour. */
+export function bat(c, x, y, h, angle = 0, { ink, grip = BRAND.navy, outline } = {}) {
+  turned(c, x, y, angle, () => {
+    const w = h * 0.135;
+    const [top, neck, toe] = [-h / 2, -h * 0.2, h / 2];
+    c.lineJoin = 'round';
+    const paint = (fill) => { if (outline) { c.strokeStyle = outline; c.lineWidth = h * 0.03; c.stroke(); } c.fillStyle = fill; c.fill(); };
+    rounded(c, -w * 0.19, top, w * 0.38, h * 0.34, w * 0.15); paint(ink || grip);
+    c.beginPath(); c.moveTo(-w * 0.2, neck); c.quadraticCurveTo(-w / 2, neck + h * 0.02, -w / 2, neck + h * 0.07);
+    c.lineTo(-w / 2, toe - h * 0.05); c.quadraticCurveTo(-w * 0.45, toe, 0, toe); c.quadraticCurveTo(w * 0.45, toe, w / 2, toe - h * 0.05);
+    c.lineTo(w / 2, neck + h * 0.07); c.quadraticCurveTo(w / 2, neck + h * 0.02, w * 0.2, neck); c.closePath();
+    paint(ink || linear(c, -w / 2, 0, w / 2, 0, ...WOOD));
+    if (ink) return;
+    c.strokeStyle = 'rgba(255,255,255,0.3)'; c.lineWidth = h * 0.006;
+    for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(-w * 0.19, top + i * h * 0.045); c.lineTo(w * 0.19, top + i * h * 0.045 - h * 0.015); c.stroke(); }
+    c.fillStyle = linear(c, 0, neck, 0, neck + h * 0.3, BRAND.pink, BRAND.orange); c.fillRect(-w * 0.36, neck + h * 0.12, w * 0.72, h * 0.15);
+    c.fillStyle = 'rgba(110,70,25,0.3)'; c.fillRect(-w * 0.03, neck + h * 0.3, w * 0.06, h * 0.34);
+  });
+}
+/** A leather ball with its stitched seam. */
+export function ball(c, x, y, r, angle = 0.5, { ink, outline } = {}) {
+  turned(c, x, y, angle, () => {
+    circle(c, 0, 0, r);
+    if (outline) { c.strokeStyle = outline; c.lineWidth = r * 0.22; c.stroke(); }
+    c.fillStyle = ink || radial(c, -r * 0.3, -r * 0.35, r * 1.5, '#F0625A', '#B3151D', '#5E0A10'); c.fill();
+    c.save(); c.clip();
+    c.strokeStyle = ink ? 'rgba(255,255,255,0.85)' : '#FFF1D6';
+    c.lineCap = 'butt';
+    for (const k of [-0.2, 0.2]) {
+      c.lineWidth = r * 0.035; c.beginPath(); c.moveTo(r * (k - 0.12), -r); c.quadraticCurveTo(r * (k + 0.22), 0, r * (k - 0.12), r); c.stroke();
+      c.lineWidth = r * 0.15; c.setLineDash([r * 0.045, r * 0.1]); c.beginPath(); c.moveTo(r * (k * 0.5 - 0.12), -r); c.quadraticCurveTo(r * (k * 0.5 + 0.22), 0, r * (k * 0.5 - 0.12), r); c.stroke(); c.setLineDash([]);
+    }
+    c.restore();
+  });
+}
+/** Three stumps standing on y. hit = knocked over, bails in the air. */
+export function stumps(c, x, y, h, { hit = false, ink, outline } = {}) {
+  const w = h * 0.075;
+  const stick = (sx, sy, a, len, wide) => turned(c, sx, sy, a, () => {
+    rounded(c, -wide / 2, -len, wide, len, wide * 0.4);
+    if (outline) { c.strokeStyle = outline; c.lineWidth = h * 0.045; c.lineJoin = 'round'; c.stroke(); }
+    c.fillStyle = ink || linear(c, -wide / 2, 0, wide / 2, 0, ...WOOD); c.fill();
+  });
+  [-1, 0, 1].forEach((i) => stick(x + i * h * 0.17, y, hit ? [-0.42, 0.05, 0.36][i + 1] : 0, h, w));
+  for (const i of [-1, 1]) stick(x + i * h * (hit ? 0.2 : 0.085) + h * 0.07, y - h * (hit ? 1.14 + i * 0.05 : 1), Math.PI / 2 + (hit ? i * 0.6 : 0), h * 0.16, w * 0.6);
+}
+/** Two crossed bats with a ball, as an emblem about `h` high. */
+export function crossed(c, x, y, h, options = {}) {
+  bat(c, x, y, h, 0.65, options); bat(c, x, y, h, -0.65, options);
+  ball(c, x, y + h * 0.36, h * 0.12, 0.5, options);
+}
+/** Seam stitches along a circle. */
+export function stitches(c, x, y, r, size, color, gap = size * 0.8) {
+  const n = Math.round((Math.PI * 2 * r) / gap);
+  c.strokeStyle = color; c.lineWidth = size * 0.2; c.lineCap = 'round';
+  for (let i = 0; i < n; i++) turned(c, x, y, (i / n) * Math.PI * 2, () => { c.beginPath(); c.moveTo(-size * 0.2, -r - size / 2); c.lineTo(size * 0.2, -r + size / 2); c.stroke(); });
+  c.lineCap = 'butt';
+}

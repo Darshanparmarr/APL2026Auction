@@ -4,8 +4,8 @@
 import { hash } from '../theme.js';
 import { wordsOf } from './people.js';
 import {
-  ADJUST, BRAND, FONTS, alpha, arcText, circle, cover, dots, inkOn, linear, logo, mix, nameLines, paragraph, photo, poly, radial, random,
-  rounded, shadow, squad, star, text, turned, wrap,
+  ADJUST, BRAND, FONTS, alpha, arcText, ball, bat, circle, crossed, cover, dots, inkOn, linear, logo, mix, nameLines, paragraph, photo, poly, radial, random,
+  rounded, shadow, squad, star, stitches, stumps, text, turned, wrap,
 } from './kit.js';
 
 export const SIZES = { status: [1080, 1920], profile: [1080, 1080] };
@@ -56,6 +56,10 @@ function strike(c, m) {
   // White shard behind the logo keeps it readable.
   c.fillStyle = '#FFFFFF'; poly(c, [[250, 96], [830, 70], [900, 330], [540, 400], [196, 340]]); c.fill();
   logo(c, m, 540, 112, 250);
+  // The ball has just hit the stumps
+  c.fillStyle = linear(c, 1080, 60, 940, 300, alpha(BRAND.orange, 0), BRAND.orange); poly(c, [[1080, 20], [1080, 190], [985, 352], [890, 262]]); c.fill();
+  ball(c, 944, 306, 72, 0.7);
+  stumps(c, 120, 410, 220, { hit: true });
   const frame = [[150, top + 70], [560, top], [955, top + 46], [918, bot - 40], [110, bot]];
   const grow = (k) => frame.map(([x, y]) => [540 + (x - 540) * k, (top + bot) / 2 + (y - (top + bot) / 2) * k]);
   shadow(c, 'rgba(15,26,64,0.4)', 50, 0, 20, () => { c.fillStyle = streak(c, 100, top, 980, bot); poly(c, grow(1.045)); c.fill(); });
@@ -67,11 +71,11 @@ function strike(c, m) {
   turned(c, 540, s + 120, -0.02, () => bigName(c, m, 0, -4, { max: 860, size: 112, fill: '#FFFFFF', align: 'center', gap: 0.9 }));
   shadow(c, 'rgba(15,26,64,0.3)', 18, 0, 8, () => { c.fillStyle = linear(c, 200, 0, 880, 0, BRAND.orange, BRAND.pink); poly(c, [[190, s + 236], [906, s + 218], [876, s + 322], [222, s + 330]]); c.fill(); });
   text(c, m.words.team, 548, s + 276, { size: 60, max: 590, fill: '#FFFFFF', align: 'center', base: 'middle', ...face(m) });
-  // Price or role
   const d = s + 352;
   c.fillStyle = 'rgba(255,255,255,0.93)'; poly(c, [[150, d - 40], [930, d - 52], [960, d + (m.line ? 186 : 130)], [120, d + (m.line ? 194 : 138)]]); c.fill();
+  if (!m.line) { stumps(c, 222, d + 112, 138); bat(c, 858, d + 40, 170, -0.5); ball(c, 800, d + 94, 21); }
   text(c, m.words.label, 540, d + 34, { size: 32, weight: '600', fill: '#4A5780', align: 'center' });
-  text(c, m.words.value, 540, d + 102, { size: 74, max: 800, fill: BRAND.navy2, align: 'center', ...face(m) });
+  text(c, m.words.value, 540, d + 102, { size: 74, max: m.line ? 800 : 480, fill: BRAND.navy2, align: 'center', ...face(m) });
   if (m.line) text(c, quoted(m.line), 540, d + 160, { size: 38, max: 900, weight: '600', fill: '#B3245F', align: 'center' });
   // Team
   const t = list ? 1580 : 1790;
@@ -97,11 +101,11 @@ function frontPage(c, m) {
   const [L, R] = [64, 1016];
   const rule = (y, h = 3) => { c.fillStyle = ink; c.fillRect(L, y, R - L, h); };
   paperBg(c, m, 1080, 1920);
-  logo(c, m, 142, 120, 132); logo(c, m, 938, 120, 132);
-  text(c, 'The APL Times', 540, 226, { size: 118, max: 600, font: FONTS.print, fill: ink, align: 'center' });
+  logo(c, m, 142, 120, 132); crossed(c, 944, 186, 140, { ink });
+  text(c, 'The Cricket Times', 540, 226, { size: 118, max: 600, font: FONTS.print, fill: ink, align: 'center' });
   rule(272, 6); rule(284, 2);
   text(c, m.words.league, L, 324, { size: 30, weight: '600', fill: ink, max: 610 });
-  text(c, 'Auction special', R, 324, { size: 30, weight: '700', fill: red, align: 'right', max: 300 });
+  text(c, 'Player special', R, 324, { size: 30, weight: '700', fill: red, align: 'right', max: 300 });
   rule(344, 2);
   const end = paragraph(c, m.words.headline, 540, 368, { size: m.hand ? 104 : 122, max: R - L, height: 350, lead: m.hand ? 1.12 : 0.98, fill: ink, align: 'center', font: m.hand ? FONTS.hand : FONTS.print });
   const py = end + 24;
@@ -128,6 +132,12 @@ function frontPage(c, m) {
   if (m.line) {
     c.fillStyle = red; c.fillRect(L, sy + 14, 90, 5);
     sy = paragraph(c, quoted(m.line), L, sy + 34, { size: m.mates.length ? 46 : 62, max: story, height: foot - sy - 50, lead: 1.06, fill: red, font: m.hand ? FONTS.hand : FONTS.print });
+  }
+  // Engraving in the space that is left
+  const space = foot - sy - 30;
+  if (space > 130) {
+    const [ex, eh] = m.mates.length ? [L + 200, Math.min(space, 210)] : [540, Math.min(space, 260)];
+    stumps(c, ex - eh * 0.75, foot - 6, eh * 0.8, { ink }); crossed(c, ex + eh * 0.4, foot - eh * 0.47, eh * 0.95, { ink });
   }
   if (m.mates.length) {
     c.fillStyle = ink; c.fillRect(494, y, 2, foot - y);
@@ -177,6 +187,11 @@ function comic(c, m) {
     c.strokeStyle = K; c.lineWidth = 18; c.lineJoin = 'round'; c.stroke(); c.fillStyle = '#FFFFFF'; c.fill();
     lines.forEach((l, i) => text(c, l, 300, 352 + bh / 2 + (i - (lines.length - 1) / 2) * 54, { size: 50, max: 390, font: m.hand ? FONTS.hand : FONTS.comic, fill: K, align: 'center', base: 'middle' }));
   }
+  // Shot leaving the panel
+  c.fillStyle = '#FFFFFF'; c.strokeStyle = K; c.lineWidth = 7; c.lineJoin = 'round';
+  poly(c, [[690, low - 110], [930, low - 262], [1000, low - 170]]); c.fill(); c.stroke();
+  ball(c, 966, low - 226, 72, 0.9, { outline: K });
+  bat(c, 112, low - 230, 400, 2.75, { outline: K, grip: '#EF3E5B' });
   // Starburst
   const r = random(5);
   turned(c, 858, 300, 0.14, () => {
@@ -211,6 +226,8 @@ function stadiumBg(c, m, W, H) {
   // Pitch
   c.fillStyle = linear(c, 0, g, 0, H, '#2E8B3D', '#0B4620'); c.fillRect(0, g, W, H - g);
   for (let i = 0; i < 9; i += 2) { c.fillStyle = 'rgba(255,255,255,0.06)'; poly(c, [[W / 2 + (i - 4.5) * W * 0.1, g], [W / 2 + (i - 3.5) * W * 0.1, g], [W / 2 + (i - 3.5) * W * 0.42, H], [W / 2 + (i - 4.5) * W * 0.42, H]]); c.fill(); }
+  c.fillStyle = linear(c, 0, g, 0, H, '#C9A56B', '#E0C48E'); poly(c, [[W * 0.45, g], [W * 0.55, g], [W * 0.72, H], [W * 0.28, H]]); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillRect(W * 0.22, H * 0.945, W * 0.56, 7);
   // Floodlights
   c.save(); c.globalCompositeOperation = 'lighter';
   for (const [x, dir] of [[W * 0.1, 1], [W * 0.9, -1]]) {
@@ -244,19 +261,27 @@ function stadium(c, m) {
   c.fillStyle = '#F5821F'; c.fillRect(0, t, 1080, 92);
   text(c, `${m.words.label} ${m.words.value}`, 540, t + 48, { size: 60, max: 980, fill: '#1B0E02', align: 'center', base: 'middle', ...face(m) });
   let y = t + 124;
-  if (m.line) { text(c, quoted(m.line), 540, y + 34, { size: 44, max: 940, weight: '700', fill: '#FFFFFF', align: 'center' }); y += 66; }
+  if (m.line) { c.fillStyle = 'rgba(4,20,12,0.8)'; rounded(c, 90, y - 16, 900, 70, 35); c.fill(); text(c, quoted(m.line), 540, y + 34, { size: 44, max: 840, weight: '700', fill: '#FFFFFF', align: 'center' }); y += 66; }
   if (list) {
     c.fillStyle = 'rgba(4,20,12,0.66)'; rounded(c, 50, y, 980, 1744 - y, 24); c.fill();
     squad(c, m, { x: 84, y: y + 20, w: 930, h: 1704 - y, ink: '#FFFFFF', accent: '#FFD45C', size: 36 });
   }
-  text(c, m.words.league, 540, 1796, { size: 34, max: 940, weight: '700', fill: '#FFFFFF', align: 'center' });
+  if (!list && !m.line) { stumps(c, 540, 1730, 120); bat(c, 690, 1672, 190, 0.35); ball(c, 420, 1706, 26); }
+  stumps(c, 110, 1880, 126); stumps(c, 970, 1880, 126);
+  c.fillStyle = 'rgba(4,20,12,0.8)'; rounded(c, 210, 1754, 660, 62, 31); c.fill();
+  text(c, m.words.league, 540, 1797, { size: 34, max: 600, weight: '700', fill: '#FFFFFF', align: 'center' });
 }
 
 /* ---------- Ticket: entry to the season ---------- */
 function ticketBg(c, m, W, H) {
   c.fillStyle = linear(c, 0, 0, W, H, mix(m.color, '#FFFFFF', 0.12), mix(m.color, '#000000', 0.4)); c.fillRect(0, 0, W, H);
-  c.strokeStyle = 'rgba(255,255,255,0.1)'; c.lineWidth = 34;
-  for (let i = -H; i < W + H; i += 110) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + H, H); c.stroke(); }
+  const ink = mix(m.color, '#FFFFFF', 0.3);
+  for (let j = 0, y = 50; y < H + 60; y += 118, j++)
+    for (let i = 0, x = j % 2 ? 0 : 62; x < W + 60; x += 124, i++) {
+      if ((i + j) % 3 === 0) bat(c, x, y, 96, 0.6, { ink });
+      else if ((i + j) % 3 === 1) ball(c, x, y, 24, 0.5, { ink });
+      else stumps(c, x, y + 34, 68, { ink });
+    }
 }
 function ticket(c, m) {
   const ink = BRAND.navy2;
@@ -277,7 +302,7 @@ function ticket(c, m) {
     c.fill();
   });
   logo(c, m, 226, y + 30, 168);
-  text(c, 'Player ticket', 960, y + 104, { size: 70, max: 580, fill: ink, align: 'right', ...face(m) });
+  text(c, 'Match ticket', 960, y + 104, { size: 70, max: 580, fill: ink, align: 'right', ...face(m) });
   text(c, m.words.league, 960, y + 156, { size: 32, max: 580, weight: '600', fill: '#566085', align: 'right' });
   const box = { x: x + 32, y: y + 222, w: w - 64, h: cut - (m.line ? 480 : 424) - (y + 222) };
   rounded(c, box.x, box.y, box.w, box.h, 22); photo(c, m, box);
@@ -298,14 +323,16 @@ function ticket(c, m) {
   if (m.line) text(c, quoted(m.line), x + 40, f + 116, { size: 38, max: 850, weight: '600', fill: '#3C4770' });
   c.strokeStyle = '#B9BED0'; c.lineWidth = 6; c.setLineDash([4, 20]); c.lineCap = 'round';
   c.beginPath(); c.moveTo(x + 62, cut); c.lineTo(x + w - 50, cut); c.stroke(); c.setLineDash([]); c.lineCap = 'butt';
+  ball(c, 540, cut, 34);
   // Stub
   const end = y + h - 40;
   if (list) {
-    text(c, 'Travelling with', x + 40, cut + 62, { size: 42, fill: ink, ...face(m) });
+    text(c, 'My playing team', x + 40, cut + 62, { size: 42, fill: ink, ...face(m) });
     squad(c, m, { x: x + 40, y: cut + 78, w: 740, h: end - cut - 78, ink, accent: m.color, size: 32 });
   } else {
     text(c, 'Admit one champion', x + 40, cut + 104, { size: 72, max: 720, fill: ink, ...face(m) });
-    text(c, 'Valid for the whole season', x + 40, cut + 158, { size: 36, weight: '600', fill: '#566085' });
+    text(c, 'Valid until the last ball', x + 40, cut + 158, { size: 36, weight: '600', fill: '#566085' });
+    stumps(c, 810, cut + 176, 120);
   }
   const r = random(hash(m.person.name));
   c.fillStyle = ink;
@@ -319,6 +346,7 @@ function foil(c, x0, y0, x1, y1) {
 function collectorBg(c, m, W, H) {
   c.fillStyle = radial(c, W / 2, H * 0.42, H * 0.7, mix(m.color, '#0B1030', 0.25), '#0B1030', '#04060F'); c.fillRect(0, 0, W, H);
   const r = random(12);
+  for (const a of [-0.65, 0.65]) bat(c, W / 2, H * 0.5, H * 0.95, a, { ink: mix('#0B1030', '#E7BE62', 0.12) });
   for (let i = 0; i < 70; i++) { c.fillStyle = `rgba(255,236,180,${0.15 + r() * 0.6})`; star(c, r() * W, r() * H, 4 + r() * 13, 1.6, 4); c.fill(); }
 }
 function collector(c, m) {
@@ -340,6 +368,10 @@ function collector(c, m) {
   shadow(c, 'rgba(0,0,0,0.5)', 26, 0, 8, () => { c.fillStyle = 'rgba(8,12,38,0.9)'; poly(c, [[box.x + 24, box.y + 24], [box.x + 226, box.y + 24], [box.x + 226, box.y + 214], [box.x + 125, box.y + 268], [box.x + 24, box.y + 214]]); c.fill(); });
   c.strokeStyle = '#E7BE62'; c.lineWidth = 5; c.stroke();
   logo(c, m, box.x + 125, box.y + 44, 168, 'light');
+  const q = box.x + box.w;
+  shadow(c, 'rgba(0,0,0,0.5)', 26, 0, 8, () => { c.fillStyle = 'rgba(8,12,38,0.9)'; poly(c, [[q - 24, box.y + 24], [q - 226, box.y + 24], [q - 226, box.y + 214], [q - 125, box.y + 268], [q - 24, box.y + 214]]); c.fill(); });
+  c.strokeStyle = '#E7BE62'; c.lineWidth = 5; c.stroke();
+  crossed(c, q - 125, box.y + 130, 168);
   const end = bigName(c, m, 540, p + 92, { max: 830, size: 128, fill: linear(c, 150, 0, 930, 0, ...GOLD), align: 'center', gap: 0.9 });
   c.fillStyle = m.color; poly(c, [[190, end + 28], [890, end + 28], [860, end + 112], [220, end + 112]]); c.fill(); c.strokeStyle = '#E7BE62'; c.lineWidth = 4; c.stroke();
   text(c, m.words.team, 540, end + 71, { size: 54, max: 580, fill: '#FFFFFF', align: 'center', base: 'middle', ...face(m) });
@@ -351,18 +383,15 @@ function collector(c, m) {
   text(c, m.words.league, 540, 1796, { size: 32, max: 900, weight: '600', fill: 'rgba(255,255,255,0.85)', align: 'center' });
 }
 
-/* ---------- Royal: palace window with a gold mandala ---------- */
+/* ---------- Royal: palace window with a gold mandala of bats and balls ---------- */
 const GOLD = ['#FFF0BE', '#D9A441', '#FFE9A8', '#B97A1F'];
 function mandala(c, x, y, r, color) {
   c.save(); c.translate(x, y); c.strokeStyle = color; c.fillStyle = color; c.lineWidth = 3;
-  for (const [d, n, size] of [[0.5, 16, 0.13], [0.68, 24, 0.12], [0.86, 32, 0.11]]) {
-    circle(c, 0, 0, r * (d - 0.07)); c.stroke();
+  for (const [d, n, h] of [[0.5, 16, 0.15], [0.7, 22, 0.17], [0.9, 28, 0.17]]) {
+    circle(c, 0, 0, r * (d - 0.1)); c.stroke();
     for (let i = 0; i < n; i++) {
-      c.save(); c.rotate((i / n) * Math.PI * 2); c.translate(0, -r * d);
-      const s = r * size;
-      c.beginPath(); c.moveTo(0, s * 0.6); c.bezierCurveTo(s * 0.8, s * 0.1, s * 0.5, -s * 0.5, 0, -s); c.bezierCurveTo(-s * 0.5, -s * 0.5, -s * 0.8, s * 0.1, 0, s * 0.6); c.stroke();
-      circle(c, 0, -s * 0.1, s * 0.13); c.fill();
-      c.restore();
+      turned(c, 0, 0, (i / n) * Math.PI * 2, () => bat(c, 0, -r * d, r * h, Math.PI, { ink: color }));
+      turned(c, 0, 0, ((i + 0.5) / n) * Math.PI * 2, () => ball(c, 0, -r * (d + 0.02), r * 0.021, 0.5, { ink: color }));
     }
   }
   c.setLineDash([2, 16]); c.lineWidth = 7; c.lineCap = 'round'; circle(c, 0, 0, r); c.stroke();
@@ -408,73 +437,68 @@ function royal(c, m) {
   text(c, `${m.words.label} ${m.words.value}`, 540, s + 388, { size: 46, max: 860, weight: '600', fill: '#FFFFFF', align: 'center' });
   let y = s + 418;
   if (m.line) { text(c, quoted(m.line), 540, y + 36, { size: 42, max: 880, fill: '#FFD98A', align: 'center', font: m.hand ? FONTS.hand : FONTS.print }); y += 62; }
-  c.fillStyle = gold; c.fillRect(240, y + 12, 250, 3); c.fillRect(590, y + 12, 250, 3); star(c, 540, y + 14, 24, 9, 8); c.fill();
+  c.fillStyle = gold; c.fillRect(240, y + 12, 250, 3); c.fillRect(590, y + 12, 250, 3); ball(c, 540, y + 14, 25);
   if (list) squad(c, m, { x: 110, y: y + 48, w: 890, h: 1752 - y - 48, ink: '#FFF3D9', accent: '#FFCB5E', size: 36 });
   text(c, m.words.league, 540, 1806, { size: 32, max: 880, weight: '600', fill: '#FFE9A8', align: 'center' });
 }
 
-/* ---------- Colour splash: thrown powder in team and league colours ---------- */
-function blob(c, x, y, r, rand, rough = 0.16, n = 16) {
-  const p = Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; const d = r * (1 - rough + rand() * rough * 2); return [x + Math.cos(a) * d, y + Math.sin(a) * d]; });
-  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  c.beginPath(); c.moveTo(...mid(p[n - 1], p[0]));
-  p.forEach((q, i) => c.quadraticCurveTo(...q, ...mid(q, p[(i + 1) % n])));
-  c.closePath();
-}
-function splashBg(c, m, W, H, cx = W / 2, cy = H * 0.4) {
-  c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, W, H);
-  const r = random(hash(m.color));
-  const inks = [m.color, BRAND.orange, BRAND.pink, '#FFC928', BRAND.cyan, '#55B948', '#8B5CF6'];
-  for (let i = 0; i < 13; i++) {
-    const a = (i / 13) * Math.PI * 2 + r() * 0.3;
-    const d = W * (0.36 + r() * 0.22);
-    const [x, y, s] = [cx + Math.cos(a) * d, cy + Math.sin(a) * d * 1.25, W * (0.16 + r() * 0.15)];
-    const ink = inks[i % inks.length];
-    c.fillStyle = radial(c, x, y, s * 1.5, alpha(ink, 0.75), alpha(ink, 0.3), alpha(ink, 0)); c.fillRect(x - s * 1.5, y - s * 1.5, s * 3, s * 3);
-    c.fillStyle = alpha(ink, 0.82); blob(c, x, y, s * 0.72, r, 0.24, 20); c.fill();
-    for (let j = 0; j < 26; j++) { const q = a + (r() - 0.5) * 1.1; const e = d + s * (0.3 + r() * 1.5); circle(c, cx + Math.cos(q) * e, cy + Math.sin(q) * e * 1.25, 2 + r() ** 3 * 20); c.fill(); }
+/* ---------- Red ball: everything on match-ball leather ---------- */
+function leatherBg(c, m, W, H) {
+  c.fillStyle = radial(c, W * 0.4, H * 0.3, H * 0.85, '#D6272E', '#A3121A', '#4E060B'); c.fillRect(0, 0, W, H);
+  const r = random(17);
+  for (let i = 0; i < 1700; i++) { c.fillStyle = r() > 0.5 ? 'rgba(255,190,170,0.07)' : 'rgba(40,0,0,0.13)'; circle(c, r() * W, r() * H, 1 + r() * 3); c.fill(); }
+  // The seam runs down both sides
+  for (const [x, dir] of [[62, 1], [W - 62, -1]]) {
+    for (const d of [-34, 34]) { c.strokeStyle = 'rgba(60,0,4,0.5)'; c.lineWidth = 5; c.beginPath(); c.moveTo(x + d, 0); c.lineTo(x + d, H); c.stroke(); }
+    c.strokeStyle = '#FFF0D2'; c.lineWidth = 7; c.lineCap = 'round';
+    for (let y = 8; y < H; y += 32) for (const d of [-17, 17]) { c.beginPath(); c.moveTo(x + d - 11, y - 7 * dir); c.lineTo(x + d + 11, y + 7 * dir); c.stroke(); }
+    c.lineCap = 'butt';
   }
 }
-function splash(c, m) {
+function leather(c, m) {
   const list = m.mates.length > 0;
-  const cy = list ? 730 : 830;
-  const rad = list ? 388 : 466;
-  splashBg(c, m, 1080, 1920, 540, cy);
-  c.fillStyle = 'rgba(255,255,255,0.94)'; blob(c, 540, 226, 178, random(9), 0.07, 14); c.fill();
-  logo(c, m, 540, 118, 214);
-  shadow(c, 'rgba(15,26,64,0.35)', 40, 0, 14, () => { c.fillStyle = '#FFFFFF'; blob(c, 540, cy, rad * 1.06, random(4), 0.07, 18); c.fill(); });
-  blob(c, 540, cy, rad, random(4), 0.07, 18); photo(c, m, { x: 540 - rad, y: cy - rad, w: rad * 2, h: rad * 2 });
-  // Brushed name band
-  const s = cy + rad - 96;
-  const r = random(18);
-  const brush = (x, y, w, h, fill) => {
-    c.fillStyle = fill; c.beginPath(); c.moveTo(x, y);
-    c.lineTo(x + w, y - 10); for (let i = 0; i <= 8; i++) c.lineTo(x + w + (i % 2 ? 26 : -14) * r(), y + (h * i) / 8);
-    c.lineTo(x, y + h + 8); for (let i = 8; i >= 0; i--) c.lineTo(x - (i % 2 ? 30 : -12) * r(), y + (h * i) / 8);
-    c.fill();
-  };
-  brush(72, s, 936, 226, BRAND.navy2);
-  turned(c, 540, s + 96, -0.012, () => bigName(c, m, 0, 0, { max: 850, size: 110, fill: '#FFFFFF', align: 'center', gap: 0.88 }));
-  brush(210, s + 222, 660, 96, m.color);
-  text(c, m.words.team, 540, s + 272, { size: 60, max: 600, fill: '#FFFFFF', align: 'center', base: 'middle', ...face(m) });
-  // White sheet keeps the small text readable over the colours.
-  const y = s + 342;
-  c.fillStyle = 'rgba(255,255,255,0.95)'; rounded(c, 56, y, 968, 1806 - y, 34); c.fill();
-  text(c, `${m.words.label} ${m.words.value}`, 540, y + 68, { size: 58, max: 860, fill: BRAND.navy2, align: 'center', ...face(m) });
-  let yy = y + 90;
-  if (m.line) { text(c, quoted(m.line), 540, yy + 34, { size: 42, max: 860, weight: '600', fill: '#B3245F', align: 'center' }); yy += 56; }
-  if (list) squad(c, m, { x: 100, y: yy, w: 900, h: 1736 - yy, ink: BRAND.navy2, accent: m.color, size: 36 });
-  text(c, m.words.league, 540, 1780, { size: 32, max: 880, weight: '600', fill: '#4A5780', align: 'center' });
+  const [cy, r] = list ? [716, 338] : [738, 356];
+  leatherBg(c, m, 1080, 1920);
+  const gold = linear(c, 170, 0, 910, 0, ...GOLD);
+  logo(c, m, 540, 112, 214, 'light');
+  const h = r * 2.75;
+  shadow(c, 'rgba(0,0,0,0.5)', 24, 0, 12, () => { bat(c, 540, cy - 40, h, Math.PI - 0.8); bat(c, 540, cy - 40, h, Math.PI + 0.8); });
+  shadow(c, 'rgba(0,0,0,0.6)', 44, 0, 16, () => { c.fillStyle = radial(c, 440, cy - 160, r * 1.5, '#F0625A', '#B3151D', '#6B0A11'); circle(c, 540, cy, r + 46); c.fill(); });
+  stitches(c, 540, cy, r + 26, 24, '#FFF0D2');
+  c.fillStyle = gold; circle(c, 540, cy, r + 8); c.fill();
+  circle(c, 540, cy, r); photo(c, m, { x: 540 - r, y: cy - r, w: r * 2, h: r * 2 });
+  // Stamped in gold, like the maker's name on a ball
+  shadow(c, 'rgba(50,0,0,0.75)', 8, 0, 5, () => bigName(c, m, 540, cy + r + 150, { max: 800, size: 122, fill: gold, align: 'center', gap: 0.92 }));
+  const t = cy + r + 306;
+  c.fillStyle = gold; rounded(c, 210, t, 660, 90, 45); c.fill();
+  text(c, m.words.team, 540, t + 47, { size: 60, max: 580, fill: '#4E060B', align: 'center', base: 'middle', ...face(m) });
+  text(c, `${m.words.label} ${m.words.value}`, 540, t + 150, { size: 48, max: 780, weight: '700', fill: '#FFFFFF', align: 'center' });
+  let y = t + 172;
+  if (m.line) { text(c, quoted(m.line), 540, y + 38, { size: 42, max: 780, weight: '600', fill: '#FFE3AE', align: 'center' }); y += 58; }
+  if (list) {
+    c.fillStyle = 'rgba(50,2,6,0.55)'; rounded(c, 132, y + 8, 816, 1744 - y, 24); c.fill();
+    squad(c, m, { x: 156, y: y + 20, w: 780, h: 1720 - y, ink: '#FFFFFF', accent: '#FFD071', size: 33 });
+  } else stumps(c, 540, 1744, Math.max(60, Math.min(170, 1716 - y)));
+  text(c, m.words.league, 540, 1806, { size: 32, max: 780, weight: '600', fill: '#FFE3AE', align: 'center' });
 }
 
-/* ---------- My colour: bold poster in any colour ---------- */
+/* ---------- My jersey: the team shirt in any colour ---------- */
 function posterBg(c, m, W, H) {
   const k = m.custom;
-  c.fillStyle = k; c.fillRect(0, 0, W, H);
-  const word = nameLines(m.person.name)[0].toUpperCase();
   const ink = inkOn(k);
-  for (let i = 0, y = W * 0.2; y < H + 200; y += W * 0.235, i++)
-    text(c, word, W / 2, y, { size: 900, max: W * 1.06, font: FONTS.display, weight: '800', align: 'center', fill: alpha(ink, i % 2 ? 0.05 : 0.1) });
+  c.fillStyle = k; c.fillRect(0, 0, W, H);
+  c.fillStyle = alpha(ink, 0.055); for (let x = 0; x < W; x += 54) c.fillRect(x, 0, 20, H);
+  dots(c, 0, 0, W, H, 18, 1.5, 1.5, 'rgba(0,0,0,0.1)');
+  // Side panels with piping
+  for (const s of [0, 1]) {
+    c.save(); if (s) { c.translate(W, 0); c.scale(-1, 1); }
+    c.beginPath(); c.moveTo(0, H * 0.12); c.bezierCurveTo(W * 0.16, H * 0.36, W * 0.02, H * 0.6, W * 0.06, H); c.lineTo(0, H); c.closePath();
+    c.fillStyle = mix(k, '#000000', 0.32); c.fill(); c.strokeStyle = alpha(ink, 0.75); c.lineWidth = 7; c.stroke();
+    c.restore();
+  }
+  // Collar
+  poly(c, [[W * 0.27, -20], [W * 0.5, 138], [W * 0.73, -20]]); c.fillStyle = mix(k, '#000000', 0.5); c.fill(); c.strokeStyle = ink; c.lineWidth = 26; c.stroke(); c.strokeStyle = k; c.lineWidth = 7; c.stroke();
+  for (const a of [-0.65, 0.65]) bat(c, W * 0.5, H * 0.72, W * 0.95, a, { ink: mix(k, ink, 0.08) });
 }
 function poster(c, m) {
   const k = m.custom;
@@ -488,10 +512,11 @@ function poster(c, m) {
   const shape = () => rounded(c, box.x, box.y, box.w, box.h, 300);
   shape(); photo(c, m, box, { back: mix(k, '#777777', 0.3) });
   c.strokeStyle = ink; c.lineWidth = 12; shape(); c.stroke();
-  turned(c, 988, low - 20, -Math.PI / 2, () => text(c, m.words.league, 0, 0, { size: 40, max: low - 380, weight: '700', fill: ink, base: 'middle' }));
+  ball(c, 890, low - 64, 74); bat(c, 1000, low - 480, 560, 0.06);
   const end = bigName(c, m, 70, low + 140, { max: 940, size: 158, fill: ink, gap: 0.86 });
   text(c, m.words.team, 70, end + 84, { size: 72, max: 940, fill: ink, ...face(m) });
   text(c, `${m.words.label} ${m.words.value}`, 70, end + 146, { size: 46, max: 940, weight: '600', fill: ink });
+  text(c, m.words.league, 1010, 306, { size: 34, max: 600, weight: '700', fill: ink, align: 'right' });
   let y = end + 170;
   if (m.line) { text(c, quoted(m.line), 70, y + 38, { size: 44, max: 940, weight: '700', fill: ink }); y += 60; }
   c.fillStyle = ink; c.fillRect(70, y + 10, 940, 5);
@@ -509,9 +534,11 @@ function picture(c, m) {
   c.fillStyle = linear(c, 0, 0, 0, 1920, 'rgba(8,12,38,0.6)', 'rgba(8,12,38,0.06)', 'rgba(8,12,38,0.3)', 'rgba(8,12,38,0.92)', 'rgba(8,12,38,0.96)'); c.fillRect(0, 0, 1080, 1920);
   logo(c, m, 540, 112, 220, 'light');
   const [cy, r] = list ? [690, 318] : [790, 390];
+  shadow(c, 'rgba(0,0,0,0.5)', 24, 0, 12, () => { bat(c, 540, cy - 40, r * 2.75, Math.PI - 0.8); bat(c, 540, cy - 40, r * 2.75, Math.PI + 0.8); });
   shadow(c, 'rgba(0,0,0,0.5)', 50, 0, 14, () => { c.fillStyle = streak(c, 540 - r, cy, 540 + r, cy); circle(c, 540, cy, r + 20); c.fill(); });
   c.fillStyle = '#FFFFFF'; circle(c, 540, cy, r + 8); c.fill();
   circle(c, 540, cy, r); photo(c, m, { x: 540 - r, y: cy - r, w: r * 2, h: r * 2 });
+  ball(c, 540 + r * 0.76, cy + r * 0.7, 70);
   const end = bigName(c, m, 540, cy + r + 146, { max: 960, size: 138, fill: '#FFFFFF', align: 'center', gap: 0.9 });
   c.fillStyle = streak(c, 340, 0, 740, 0); c.fillRect(340, end + 34, 400, 8);
   text(c, m.words.team, 540, end + 114, { size: 70, max: 900, fill: '#FFFFFF', align: 'center', ...face(m) });
@@ -528,11 +555,11 @@ export const DESIGNS = [
   { id: 'paper', name: 'Front page', draw: frontPage, bg: paperBg, font: FONTS.print, weight: '', look: 'gray', ring: () => ['#1E1B16', '#A3201D', '#FFFFFF'] },
   { id: 'comic', name: 'Comic', draw: comic, bg: comicBg, font: FONTS.comic, weight: '', ring: () => ['#14121F', '#EF3E5B', '#FFFFFF'] },
   { id: 'stadium', name: 'Stadium', draw: stadium, bg: stadiumBg, ring: () => ['#0A1130', '#F5821F', '#1B0E02'] },
-  { id: 'ticket', name: 'Ticket', draw: ticket, bg: ticketBg, ring: (m) => [mix(m.color, '#000000', 0.45), '#FFFDF6', BRAND.navy2] },
+  { id: 'ticket', name: 'Match ticket', draw: ticket, bg: ticketBg, ring: (m) => [mix(m.color, '#000000', 0.45), '#FFFDF6', BRAND.navy2] },
   { id: 'collector', name: 'Gold card', draw: collector, bg: collectorBg, ring: () => ['#0B1030', '#E7BE62', '#241703'] },
   { id: 'royal', name: 'Royal', draw: royal, bg: royalBg, font: FONTS.print, weight: '', ring: () => ['#4A0820', '#E4B557', '#4A0820'] },
-  { id: 'splash', name: 'Colour splash', draw: splash, bg: splashBg, ring: (m) => [BRAND.navy2, m.color, '#FFFFFF'] },
-  { id: 'colour', name: 'My colour', draw: poster, bg: posterBg, ring: (m) => [mix(m.custom, '#000000', 0.5), m.custom, inkOn(m.custom)] },
+  { id: 'leather', name: 'Red ball', draw: leather, bg: leatherBg, ring: () => ['#8E0F17', '#F0CB74', '#4E060B'] },
+  { id: 'colour', name: 'My jersey', draw: poster, bg: posterBg, ring: (m) => [mix(m.custom, '#000000', 0.5), m.custom, inkOn(m.custom)] },
   { id: 'picture', name: 'My picture', draw: picture, bg: pictureBg, ring: () => [BRAND.navy3, BRAND.orange, '#1B0E02'] },
 ];
 export const designOf = (id) => DESIGNS.find((d) => d.id === id) || DESIGNS[0];
@@ -543,7 +570,8 @@ function profile(c, m, d) {
   d.bg(c, m, 1080, 1080, 540, 540);
   c.fillStyle = ring; circle(c, 540, 540, 508); c.fill();
   c.strokeStyle = streak(c, 40, 0, 1040, 0); c.lineWidth = 12; circle(c, 540, 540, 502); c.stroke();
-  arcText(c, m.words.league, 540, 540, 457, { size: 48, font: FONTS.display, weight: '700', fill: '#FFFFFF', max: Math.PI * 0.95 });
+  arcText(c, m.words.league, 540, 540, 457, { size: 48, font: FONTS.display, weight: '700', fill: '#FFFFFF', max: Math.PI * 0.88 });
+  ball(c, 88, 624, 40); ball(c, 992, 624, 40);
   c.fillStyle = '#FFFFFF'; circle(c, 540, 540, 420); c.fill();
   circle(c, 540, 540, 410); photo(c, m, { x: 130, y: 130, w: 820, h: 820 }, { look: d.look });
   shadow(c, 'rgba(0,0,0,0.45)', 24, 0, 8, () => { c.fillStyle = ribbon; poly(c, [[112, 772], [968, 772], [936, 842], [968, 912], [112, 912], [144, 842]]); c.fill(); });

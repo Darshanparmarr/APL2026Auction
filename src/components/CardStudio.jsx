@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Download, ImagePlus, RefreshCw, Send, Shuffle, Trash2, X } from 'lucide-react';
-import { DESIGNS, SIZES, drawCard } from '../lib/cards/designs.js';
+import { DESIGNS, SIZES, designOf, drawCard } from '../lib/cards/designs.js';
 import { ADJUST, ZOOM, loadFonts, loadLogo, openPhoto, slack } from '../lib/cards/kit.js';
 import { findPeople } from '../lib/cards/people.js';
 import { safeFileName } from '../lib/excel.js';
@@ -95,7 +95,7 @@ function Editor({ person, onChange }) {
   const [look, setLook] = useState(() => {
     const { who, ...saved } = savedChoices();
     const base = { design: 'strike', format: 'status', hand: false, members: true, custom: COLOURS[0], line: '', ...saved };
-    return base.design === 'picture' ? { ...base, design: 'strike' } : base; // that picture is not kept
+    return { ...base, design: base.design === 'picture' ? 'strike' : designOf(base.design).id }; // that picture is not kept
   });
   const [photo, setPhoto] = useState(null);
   const [adjust, setAdjust] = useState(ADJUST);
